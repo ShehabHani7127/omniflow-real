@@ -7,6 +7,7 @@ exactly what the build script makes from the committed snapshot.
 from __future__ import annotations
 
 import csv
+import difflib
 
 import pytest
 
@@ -24,11 +25,21 @@ def test_committed_snapshot_is_unchanged_since_download():
     assert "OpenStreetMap" in str(meta["copyright"])
 
 
+def first_differences(new: str, old: str, limit: int = 30) -> str:
+    """The first lines of a unified diff between two texts (for failure messages)."""
+    diff = difflib.unified_diff(old.splitlines(), new.splitlines(), "committed", "rebuilt", n=1)
+    lines = list(diff)
+    changed = sum(1 for line in lines if line[:1] in "+-" and line[:3] not in ("+++", "---"))
+    return f"{changed} changed lines; first ones:\n" + "\n".join(lines[:limit])
+
+
 def test_rebuilding_from_the_snapshot_reproduces_the_committed_network(tmp_path):
     rebuilt = tmp_path / "deland.net.xml"
     build_network(OSM_SNAPSHOT, rebuilt, DELAND_STUDY_AREA, PATCH_DIR)
-    assert rebuilt.read_bytes() == DELAND_NET.read_bytes(), (
-        "The committed network is out of date: run scripts/m1_build_network.py"
+    new, old = rebuilt.read_text(encoding="utf-8"), DELAND_NET.read_text(encoding="utf-8")
+    assert new == old, (
+        "The rebuilt network differs from the committed one (if you changed the build, run "
+        "scripts/m1_build_network.py). " + first_differences(new, old)
     )
 
 
