@@ -97,6 +97,17 @@ def select_checkpoints(
     return best
 
 
+def read_selection(csv_file: Path, root: Path) -> dict[int, tuple[Checkpoint, float]]:
+    """Read ``selected_checkpoints.csv`` back: run -> (checkpoint, mean validation delay)."""
+    selection = {}
+    with csv_file.open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            run = int(row["run"])
+            checkpoint = Checkpoint(run, int(row["agent_steps"]), root / row["checkpoint"])
+            selection[run] = (checkpoint, float(row["mean_validation_delay_s"]))
+    return selection
+
+
 def identical_behaviour(runs: list[RunMetrics], names: list[str]) -> list[list[str]]:
     """Groups of controllers whose results are identical on every seed.
 
@@ -249,9 +260,12 @@ def render_rl_summary(
         f"learning rate {ppo['learning_rate']}, gamma {ppo['gamma']}, GAE lambda "
         f"{ppo['gae_lambda']}, clip {ppo['clip_range']}, entropy {ppo['ent_coef']}, network "
         f"{ppo['net_arch']}.",
-        f"* Training episodes: training seeds from 1000 up, demand scaled by a random factor "
-        f"between {settings['demand_scale_range'][0]} and {settings['demand_scale_range'][1]} "
-        "per episode. Evaluation: unscaled demand.",
+        f"* Training episodes: training seeds from 1000 up, SUMO's `--scale` set to a random "
+        f"factor between {settings['demand_scale_range'][0]} and "
+        f"{settings['demand_scale_range'][1]} per episode. SUMO always keeps the first vehicle "
+        "of every flow, so on this demand the factor 0.6 kept 75% to 76% of the vehicles, not "
+        "60% (measured in M5: `results/m5_stress/sumo_scale_check.csv`). "
+        "Evaluation: unscaled demand.",
         f"* Checkpoint chosen per run on the validation seeds "
         f"({', '.join(map(str, validation_seeds))}); test seeds "
         f"({', '.join(map(str, seeds))}) used once. Baseline numbers are the M3 runs "

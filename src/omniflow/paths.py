@@ -44,3 +44,16 @@ FIXED_TIME_PROGRAMS = TLS_DIR / "fixed_time.add.xml"
 ACTUATED_PROGRAMS = TLS_DIR / "actuated.add.xml"
 #: Generated tables, figures and reports of milestone M3.
 M3_RESULTS_DIR = RESULTS_DIR / "m3_baselines"
+
+# Milestone 4: reinforcement learning.
+M4_MODELS_DIR = RESULTS_DIR / "models" / "m4"
+M4_RESULTS_DIR = RESULTS_DIR / "m4_rl"
+
+# Milestone 5: stress scenarios (generated files) and their inputs and results.
+SCENARIO_DIR = NETWORK_DIR / "scenarios"
+INCIDENT_FILE = SCENARIO_DIR / "incident.add.xml"
+EVENT_ROUTES = SCENARIO_DIR / "event.rou.xml"
+EMERGENCY_ROUTES = SCENARIO_DIR / "emergency.rou.xml"
+LIGHT_ROUTES = SCENARIO_DIR / "light.rou.xml"
+EVENT_SPEC = DATA_DIR / "events" / "stetson_event.csv"
+M5_RESULTS_DIR = RESULTS_DIR / "m5_stress"

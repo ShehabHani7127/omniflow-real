@@ -33,6 +33,16 @@ class Scenario:
         routes_file: The traffic demand.
         end_s: Simulated seconds.
         description: One line for reports.
+        extra_route_files: More demand on top of ``routes_file`` (M5: event
+            trips, emergency vehicles).
+        additional_files: Disturbances as SUMO additional files (M5: a road
+            closure). They belong to the scenario, never to a controller, so
+            every controller faces exactly the same disturbance.
+
+    There is deliberately no demand-scale option: SUMO's ``--scale`` always
+    keeps the first vehicle of every flow, so on the DeLand demand it does
+    not thin traffic in proportion. Lighter demand is a route file with
+    smaller flow rates (``omniflow.stress.scenarios.write_scaled_routes``).
     """
 
     name: str
@@ -40,6 +50,14 @@ class Scenario:
     routes_file: Path
     end_s: int
     description: str = ""
+    extra_route_files: tuple[Path, ...] = ()
+    additional_files: tuple[Path, ...] = ()
+
+    def sumo_options(self) -> list[str]:
+        """The SUMO options that load this scenario's demand and disturbances."""
+        routes = ",".join(str(p) for p in (self.routes_file, *self.extra_route_files))
+        options = [f"--net-file={self.net_file}", f"--route-files={routes}"]
+        return options
 
 
 @dataclass(frozen=True)
@@ -155,13 +173,14 @@ def run_one(
         statistics=out_dir / f"statistics_{tag}.xml",
         warnings=out_dir / f"warnings_{tag}.txt",
     )
-    additional = ",".join(str(p) for p in [*controller.additional_files(), meandata])
+    additional = ",".join(
+        str(p) for p in [*controller.additional_files(), *scenario.additional_files, meandata]
+    )
     conn = get_connection("libsumo")
     conn.start(
         [
             str(sumo_binary("sumo")),
-            f"--net-file={scenario.net_file}",
-            f"--route-files={scenario.routes_file}",
+            *scenario.sumo_options(),
             f"--additional-files={additional}",
             f"--seed={seed}",
             f"--end={scenario.end_s}",

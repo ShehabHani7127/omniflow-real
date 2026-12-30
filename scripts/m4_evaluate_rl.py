@@ -53,11 +53,11 @@ from omniflow.paths import (
     RESULTS_DIR,
 )
 from omniflow.rl.evaluation import (
-    Checkpoint,
     find_checkpoints,
     identical_behaviour,
     plot_learning_curves,
     policy_factory,
+    read_selection,
     render_rl_summary,
     select_checkpoints,
     training_progress,
@@ -95,19 +95,6 @@ README_SOURCE = ("results/m4_rl/summary.csv", "scripts/m4_evaluate_rl.py")
 PEAK = Scenario("peak", DELAND_NET, DEMAND_DIR / "peak.rou.xml", SIM_END_S)
 
 
-def read_selection() -> dict[int, tuple[Checkpoint, float]]:
-    """Read ``selected_checkpoints.csv`` back."""
-    import csv
-
-    selection = {}
-    with (OUT_DIR / "selected_checkpoints.csv").open(encoding="utf-8", newline="") as handle:
-        for row in csv.DictReader(handle):
-            run = int(row["run"])
-            checkpoint = Checkpoint(run, int(row["agent_steps"]), REPO_ROOT / row["checkpoint"])
-            selection[run] = (checkpoint, float(row["mean_validation_delay_s"]))
-    return selection
-
-
 def main() -> int:
     """Evaluate the trained policies; return a process exit code."""
     parser = argparse.ArgumentParser(description="Evaluate the M4 RL policies.")
@@ -125,7 +112,7 @@ def main() -> int:
     baseline_runs = read_runs_csv(M3_RESULTS_DIR / "runs.csv")
 
     if args.quick:
-        checkpoint, _ = read_selection()[0]
+        checkpoint, _ = read_selection(OUT_DIR / "selected_checkpoints.csv", REPO_ROOT)[0]
         seed = TEST_SEEDS[0]
         job = Job(PEAK, "rl-run0", policy_factory(DELAND_NET, checkpoint.path, "rl-run0"), seed,
                   raw / "quick", lanes, watches)  # fmt: skip
@@ -147,7 +134,7 @@ def main() -> int:
         return 1
     if args.report_only:
         validation_runs = read_runs_csv(OUT_DIR / "validation_runs.csv")
-        selection = read_selection()
+        selection = read_selection(OUT_DIR / "selected_checkpoints.csv", REPO_ROOT)
         rl_runs = read_runs_csv(OUT_DIR / "runs.csv")
     else:
         factories = controller_factories(DELAND_NET, FIXED_TIME_PROGRAMS, ACTUATED_PROGRAMS)

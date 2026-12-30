@@ -64,6 +64,9 @@ jobs:
       - name: M3 baselines, quick check
         run: uv run python scripts/run_baselines.py --quick
 
+      - name: M5 stress scenarios, quick check (rebuilds the scenario files)
+        run: uv run python scripts/m5_stress_tests.py --quick
+
       # The rebuilds must reproduce every committed file exactly, on every
       # operating system. (PNG figures are not compared: fonts differ by OS.)
       - name: Check that the rebuilds changed no committed file
@@ -71,6 +74,7 @@ jobs:
           git diff --exit-code --
           network
           data/counts
+          data/events
           results/m1_network/signals.csv
           results/m1_network/expected_signals.csv
           results/m1_network/summary.md

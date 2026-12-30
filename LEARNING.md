@@ -946,7 +946,8 @@ and is exactly what M4 and M5 must test before any claim about RL.
    the maximum?
 2. Check one yellow time by hand: Woodland's speed limit is in the network
    (`uv run sumo-gui -n network/deland.net.xml`, then click a road). Compute
-   1 + v / 6.1 (v in m/s) and round up to 0.5 s.
+   1 + v / 6.1 (v in m/s) and round up to a whole second (since M5; M3
+   rounded to 0.5 s, see the M5 section).
 3. Open `results/m3_baselines/runs.csv` in a spreadsheet. For seed 3,
    compute "actuated delay minus fixed-time delay". Then find the same pair
    in `comparisons.csv`: is the mean of your ten differences the number there?
@@ -1133,7 +1134,7 @@ Choosing the checkpoint on the test seeds would be reporting luck.
 | Reward = minus halted cars, per second | Adds up to the stopped time near the signal, close to the delay we report | Local: an agent could push its queue to a neighbour |
 | Reward divided by 1,000 | Keeps value estimates small, so gradient clipping does not drown the policy's signal | An extra constant to explain |
 | Budget fixed before training (1,000,000 agent-steps), one hyperparameter setting | Otherwise RL can "win" by being tuned longer than the baselines | Probably not the best RL that is possible |
-| Training demand scaled 0.6-1.0 per episode | The agent also sees traffic the network can carry, where cause and effect are clearer | Training is not only on the test situation |
+| Training demand scaled 0.6-1.0 per episode (SUMO's `--scale`; M5 found it kept about 75-100% of the vehicles) | The agent also sees traffic the network can carry, where cause and effect are clearer | Training is not only on the test situation |
 | Three training runs, all reported | RL results depend on the random seed; one lucky run proves little | Three times the computer time |
 | Baseline numbers reused from M3 | Same runner, metrics and seeds; the vehicle sets are checked equal per seed | A dependency on M3's files |
 

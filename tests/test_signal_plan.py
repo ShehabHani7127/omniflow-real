@@ -13,7 +13,7 @@ from omniflow.control.signal_plan import (
     all_red_time,
     critical_flow_ratios,
     design_fixed_time,
-    round_up_half,
+    round_up_whole,
     transition_state,
     webster_cycle,
     webster_greens,
@@ -21,18 +21,19 @@ from omniflow.control.signal_plan import (
 )
 
 
-def test_round_up_half():
-    assert [round_up_half(v) for v in (3.0, 3.01, 3.5, 3.51)] == [3.0, 3.5, 3.5, 4.0]
+def test_round_up_whole():
+    assert [round_up_whole(v) for v in (3.0, 3.0000000001, 3.01, 3.5, 4.0)] == [3, 3, 4, 4, 4]
 
 
-@pytest.mark.parametrize(("mph", "expected"), [(25, 3.0), (30, 3.5), (40, 4.0), (45, 4.5)])
+@pytest.mark.parametrize(("mph", "expected"), [(25, 3.0), (30, 4.0), (40, 4.0), (45, 5.0)])
 def test_ite_yellow_time(mph, expected):
-    # Y = 1.0 s + v / (2 x 3.05 m/s^2), rounded up to 0.5 s, at least 3 s
+    # Y = 1.0 s + v / (2 x 3.05 m/s^2), rounded up to whole seconds, at least 3 s
     assert yellow_time(mph * 0.44704) == expected
 
 
 def test_ite_all_red_time_is_clamped():
-    assert all_red_time(20.0, 13.41) == 2.0  # (20 + 6.1) / 13.41 = 1.95 -> 2.0
+    assert all_red_time(20.0, 13.41) == 2.0  # (20 + 6.1) / 13.41 = 1.95 -> 2
+    assert all_red_time(25.0, 13.41) == 3.0  # 2.32 -> 3
     assert all_red_time(1.0, 30.0) == 1.0
     assert all_red_time(80.0, 5.0) == 3.0
 
@@ -46,7 +47,7 @@ def test_change_states():
 def test_webster_textbook_example():
     # L = 10 s, Y = 0.5: C = (1.5 x 10 + 5) / (1 - 0.5) = 40 s
     assert webster_cycle(10, 0.5) == pytest.approx(40)
-    assert webster_cycle(16, 0.6) == pytest.approx((1.5 * 16 + 5) / 0.4)
+    assert webster_cycle(16, 0.6) == 73  # (1.5 x 16 + 5) / 0.4 = 72.5, rounded up
 
 
 def test_webster_cycle_limits():
@@ -61,9 +62,13 @@ def test_greens_are_proportional_to_flow_ratios():
 
 def test_minimum_green_is_given_and_the_rest_redistributed():
     greens = webster_greens(60, 10, [0.01, 0.4, 0.4], min_green_s=7)
-    assert greens[0] == 7
-    assert greens[1] == greens[2] == pytest.approx((50 - 7) / 2, abs=0.1)
-    assert sum(greens) == pytest.approx(50, abs=0.2)
+    assert greens == [7.0, 22.0, 21.0]  # 21.5 each: the spare second goes to the first
+
+
+def test_greens_are_whole_seconds_that_fill_the_cycle_exactly():
+    greens = webster_greens(97, 13, [0.31, 0.17, 0.22])
+    assert all(g == int(g) for g in greens)
+    assert sum(greens) == 97 - 13
 
 
 def test_impossible_minimum_greens_are_rejected():
@@ -76,7 +81,7 @@ def two_phase_signal(tls_id: str) -> SignalTiming:
     return SignalTiming(
         tls_id=tls_id,
         phases=[Phase("GGr", "yyr", "rrr"), Phase("rrG", "rry", "rrr")],
-        yellow_s=3.5,
+        yellow_s=4.0,
         all_red_s=2.0,
         lane_of_link=["a_0", "a_0", "b_0"],
         out_lane_of_link=["n_0", "e_0", "s_0"],
@@ -97,5 +102,6 @@ def test_green_wave_offsets_follow_travel_time():
     assert a.cycle_s == b.cycle_s  # a shared cycle
     assert a.offset_s == 0.0
     # B's corridor phase (index 1) starts 25 s after A's phase 0
-    start_of_phase_1 = b.greens_s[0] + 3.5 + 2.0
-    assert b.offset_s == pytest.approx((25.0 - start_of_phase_1) % b.cycle_s, abs=0.1)
+    start_of_phase_1 = b.greens_s[0] + 4.0 + 2.0
+    assert b.offset_s == (25.0 - start_of_phase_1) % b.cycle_s
+    assert b.offset_s == int(b.offset_s)  # whole seconds, like every other time in a plan

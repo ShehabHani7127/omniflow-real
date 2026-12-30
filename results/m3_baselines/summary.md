@@ -18,16 +18,16 @@
 * SUMO 1.28.0. Input fingerprints (SHA-256, first 16 characters):
   * `network/deland.net.xml`: `e1ab04f6e5d459c9`
   * `network/demand/peak.rou.xml`: `39f361042ce27ceb`
-  * `network/tls/fixed_time.add.xml`: `8ad095df4fe73b2d`
-  * `network/tls/actuated.add.xml`: `f789dd061a7acbfe`
+  * `network/tls/fixed_time.add.xml`: `b9963a8a1b45128d`
+  * `network/tls/actuated.add.xml`: `c3d3cc32cac4ef7c`
 
 ## Results (mean ± 95% confidence interval over seeds)
 
 | Controller | Delay per vehicle (s) | Queue per signal lane (veh) | Throughput (veh/h) | CO2 per vehicle (g) |
 |------------|----------------------|------------------------------|--------------------|---------------------|
-| fixed-time | 1,474 ± 54 | 4.37 ± 0.17 | 3,220 ± 144 | 1,965 ± 50 |
-| actuated | 1,826 ± 68 | 5.18 ± 0.30 | 2,476 ± 182 | 2,136 ± 51 |
-| max-pressure | 2,011 ± 82 | 5.93 ± 0.25 | 1,882 ± 173 | 2,284 ± 44 |
+| fixed-time | 1,513 ± 64 | 4.49 ± 0.19 | 3,163 ± 168 | 1,991 ± 47 |
+| actuated | 1,856 ± 70 | 5.30 ± 0.27 | 2,390 ± 163 | 2,156 ± 54 |
+| max-pressure | 2,031 ± 42 | 6.03 ± 0.21 | 1,834 ± 92 | 2,295 ± 46 |
 
 ![Baseline results](baseline_results.png)
 
@@ -35,9 +35,9 @@
 
 | Controller | Cohort not finished or never entered | Teleports per run | Collisions (all runs) |
 |------------|--------------------------------------|-------------------|-----------------------|
-| fixed-time | 59% | 1,532 | 0 |
-| actuated | 70% | 1,742 | 0 |
-| max-pressure | 78% | 2,107 | 0 |
+| fixed-time | 61% | 1,562 | 0 |
+| actuated | 72% | 1,782 | 0 |
+| max-pressure | 78% | 2,136 | 0 |
 
 With so many vehicles incomplete, the delay is a lower bound: a vehicle stuck outside the network counts only the time it waited until the end of the run. CO2 is also a lower bound: a vehicle that never entered emits nothing in the simulation.
 
@@ -47,9 +47,9 @@ Recorded once per second during the analysis hour. Every phase change costs one 
 
 | Controller | Phase changes per signal and hour | Main-road green share (corridor) |
 |------------|-----------------------------------|----------------------------------|
-| fixed-time | 141 ± 0 | 63% ± 0% |
-| actuated | 113 ± 3 | 46% ± 0% |
-| max-pressure | 111 ± 3 | 35% ± 3% |
+| fixed-time | 133 ± 0 | 64% ± 0% |
+| actuated | 110 ± 4 | 45% ± 1% |
+| max-pressure | 110 ± 2 | 34% ± 2% |
 
 ## Paired comparisons (A minus B, same seeds)
 
@@ -57,18 +57,18 @@ A difference counts only if its 95% interval excludes zero.
 
 | A | B | Metric | Mean difference | 95% interval | Verdict |
 |---|---|--------|-----------------|--------------|---------|
-| actuated | fixed-time | Average delay per vehicle (s) | 351.92 | [251.27, 452.57] | fixed-time better |
-| actuated | fixed-time | Average queue per signal lane (vehicles) | 0.80 | [0.37, 1.23] | fixed-time better |
-| actuated | fixed-time | Throughput (vehicles / hour) | -744.30 | [-1,019.03, -469.57] | fixed-time better |
-| actuated | fixed-time | CO2 per vehicle (g) | 170.78 | [85.90, 255.66] | fixed-time better |
-| max-pressure | fixed-time | Average delay per vehicle (s) | 537.30 | [457.34, 617.26] | fixed-time better |
-| max-pressure | fixed-time | Average queue per signal lane (vehicles) | 1.56 | [1.31, 1.80] | fixed-time better |
-| max-pressure | fixed-time | Throughput (vehicles / hour) | -1,338.40 | [-1,531.94, -1,144.86] | fixed-time better |
-| max-pressure | fixed-time | CO2 per vehicle (g) | 319.06 | [263.77, 374.35] | fixed-time better |
-| max-pressure | actuated | Average delay per vehicle (s) | 185.38 | [90.91, 279.85] | actuated better |
-| max-pressure | actuated | Average queue per signal lane (vehicles) | 0.76 | [0.35, 1.16] | actuated better |
-| max-pressure | actuated | Throughput (vehicles / hour) | -594.10 | [-834.85, -353.35] | actuated better |
-| max-pressure | actuated | CO2 per vehicle (g) | 148.28 | [76.48, 220.07] | actuated better |
+| actuated | fixed-time | Average delay per vehicle (s) | 343.72 | [226.45, 461.00] | fixed-time better |
+| actuated | fixed-time | Average queue per signal lane (vehicles) | 0.81 | [0.39, 1.23] | fixed-time better |
+| actuated | fixed-time | Throughput (vehicles / hour) | -773.90 | [-1,073.15, -474.65] | fixed-time better |
+| actuated | fixed-time | CO2 per vehicle (g) | 165.30 | [73.75, 256.84] | fixed-time better |
+| max-pressure | fixed-time | Average delay per vehicle (s) | 518.55 | [431.16, 605.94] | fixed-time better |
+| max-pressure | fixed-time | Average queue per signal lane (vehicles) | 1.54 | [1.22, 1.87] | fixed-time better |
+| max-pressure | fixed-time | Throughput (vehicles / hour) | -1,329.70 | [-1,556.82, -1,102.58] | fixed-time better |
+| max-pressure | fixed-time | CO2 per vehicle (g) | 304.34 | [234.51, 374.16] | fixed-time better |
+| max-pressure | actuated | Average delay per vehicle (s) | 174.83 | [99.29, 250.36] | actuated better |
+| max-pressure | actuated | Average queue per signal lane (vehicles) | 0.73 | [0.48, 0.98] | actuated better |
+| max-pressure | actuated | Throughput (vehicles / hour) | -555.80 | [-735.88, -375.72] | actuated better |
+| max-pressure | actuated | CO2 per vehicle (g) | 139.04 | [75.48, 202.60] | actuated better |
 
 ## Notes for reading the results
 

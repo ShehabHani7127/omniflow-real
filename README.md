@@ -92,9 +92,9 @@ uv run python scripts/run_baselines.py
 <!-- begin:m3-results -->
 | Controller | Delay per vehicle (s) | Queue per signal lane (veh) | Throughput (veh/h) | CO2 per vehicle (g) | Not finished or never entered |
 |---|---|---|---|---|---|
-| fixed-time | 1,474 ± 54 | 4.37 ± 0.17 | 3,220 ± 144 | 1,965 ± 50 | 59% |
-| actuated | 1,826 ± 68 | 5.18 ± 0.30 | 2,476 ± 182 | 2,136 ± 51 | 70% |
-| max-pressure | 2,011 ± 82 | 5.93 ± 0.25 | 1,882 ± 173 | 2,284 ± 44 | 78% |
+| fixed-time | 1,513 ± 64 | 4.49 ± 0.19 | 3,163 ± 168 | 1,991 ± 47 | 61% |
+| actuated | 1,856 ± 70 | 5.30 ± 0.27 | 2,390 ± 163 | 2,156 ± 54 | 72% |
+| max-pressure | 2,031 ± 42 | 6.03 ± 0.21 | 1,834 ± 92 | 2,295 ± 46 | 78% |
 
 Mean ± 95% confidence interval over 10 test seeds. Source: `results/m3_baselines/summary.csv`, written by `scripts/run_baselines.py`.
 <!-- end:m3-results -->
@@ -135,6 +135,26 @@ Mean ± 95% confidence interval over 10 test seeds. Source: `results/m4_rl/summa
 **Read with care:** the same over-capacity scenario as M3. Learning curves,
 the chosen checkpoints, paired comparisons and an explanation are in
 [`results/m4_rl/summary.md`](results/m4_rl/summary.md).
+
+## Stress tests (M5)
+
+Every controller, unchanged, on four disturbed versions of the peak: a
+hypothetical light-traffic hour (every flow x 0.2), a 20-minute closure of
+Woodland Blvd southbound south of New York Ave, an event surge leaving the
+Stetson campus (**size is a placeholder**), and six emergency vehicles on
+Woodland Blvd, with and without a shared emergency-priority layer.
+
+```bash
+uv run --extra rl python scripts/m5_stress_tests.py
+```
+
+<!-- begin:m5-results -->
+<!-- end:m5-results -->
+
+**Read with care:** peak, incident, event and emergency are all built on the
+over-capacity peak; the light scenario is not calibrated. Emergency-vehicle
+delays, changes against the peak and an explanation are in
+[`results/m5_stress/summary.md`](results/m5_stress/summary.md).
 
 ## Quickstart
 

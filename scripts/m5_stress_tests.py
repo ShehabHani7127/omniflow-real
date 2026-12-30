@@ -1,0 +1,248 @@
+"""Milestone 5: stress tests for every controller.
+
+Run it from the repository root, after M3 and M4::
+
+    uv run --extra rl python scripts/m5_stress_tests.py
+
+1. Builds the scenario files in ``network/scenarios/`` (incident, event,
+   emergency vehicles on the peak and on the light demand) from the committed
+   network, demand and OSM snapshot.
+2. Runs the three baselines and the three RL policies (the checkpoints chosen
+   in M4) on the incident, event, emergency, light and light-emergency
+   scenarios, and on both emergency scenarios with the shared priority layer
+   too: 420 simulations on the 10 test seeds (about 3.5 hours on 4 cores).
+3. Writes tables, figures and a summary to ``results/m5_stress/`` and the
+   results table into README.md. Peak numbers are the M3 and M4 test runs.
+
+``--report-only`` rebuilds the reports from the CSV files without simulating.
+``--quick`` rebuilds the scenario files and runs fixed-time with priority on
+the light emergency scenario for one seed (for CI).
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import os
+import sys
+
+from omniflow.config import SIM_END_S, TEST_SEEDS
+from omniflow.control.baselines import (
+    CONTROLLER_NAMES,
+    build_baseline_plans,
+    controller_factories,
+    queue_lanes,
+    signal_watches,
+)
+from omniflow.control.priority import make_with_priority
+from omniflow.metrics.report import fingerprint, read_runs_csv, replace_block, write_runs_csv
+from omniflow.paths import (
+    ACTUATED_PROGRAMS,
+    DELAND_NET,
+    DEMAND_DIR,
+    EMERGENCY_ROUTES,
+    EVENT_ROUTES,
+    EVENT_SPEC,
+    FIXED_TIME_PROGRAMS,
+    INCIDENT_FILE,
+    LIGHT_ROUTES,
+    M3_RESULTS_DIR,
+    M4_RESULTS_DIR,
+    M5_RESULTS_DIR,
+    OSM_SNAPSHOT,
+    REPO_ROOT,
+    RESULTS_DIR,
+)
+from omniflow.rl.evaluation import policy_factory, read_selection
+from omniflow.runner import Job, Scenario, run_jobs
+from omniflow.stress.report import (
+    PRIORITY,
+    ScenarioInfo,
+    emergency_delays,
+    emergency_row,
+    emergency_trips,
+    plot_emergency,
+    plot_scenario_delays,
+    read_emergency_csv,
+    render_stress_summary,
+    scenario_tables,
+    stress_table_markdown,
+    write_emergency_csv,
+    write_scenario_summary_csv,
+)
+from omniflow.stress.scenarios import (
+    LIGHT_DEMAND_SCALE,
+    read_event_spec,
+    write_emergency_routes,
+    write_event_routes,
+    write_incident,
+    write_scaled_routes,
+)
+from omniflow.sumo_tools import sumo_version
+
+PEAK_ROUTES = DEMAND_DIR / "peak.rou.xml"
+LIGHT = Scenario("light", DELAND_NET, LIGHT_ROUTES, SIM_END_S)
+INCIDENT = Scenario("incident", DELAND_NET, PEAK_ROUTES, SIM_END_S,
+                    additional_files=(INCIDENT_FILE,))  # fmt: skip
+EVENT = Scenario("event", DELAND_NET, PEAK_ROUTES, SIM_END_S, extra_route_files=(EVENT_ROUTES,))
+EMERGENCY = Scenario("emergency", DELAND_NET, PEAK_ROUTES, SIM_END_S,
+                     extra_route_files=(EMERGENCY_ROUTES,))  # fmt: skip
+EMERGENCY_LIGHT = Scenario("emergency-light", DELAND_NET, LIGHT_ROUTES, SIM_END_S,
+                           extra_route_files=(EMERGENCY_ROUTES,))  # fmt: skip
+INFOS = [
+    ScenarioInfo("peak", "peak (reference)", "Nothing: the M3/M4 peak, over capacity"),
+    ScenarioInfo("incident", "incident",
+                 "Woodland Blvd southbound closed south of New York Ave, 16:50-17:10; drivers "
+                 "reroute"),
+    ScenarioInfo("event", "event (placeholder size)",
+                 "Extra trips leave the Stetson campus, 16:45-17:15 (size: "
+                 "data/events/stetson_event.csv)"),
+    ScenarioInfo("emergency", "emergency",
+                 "Six emergency vehicles drive Woodland Blvd end to end, one every 10 minutes"),
+    ScenarioInfo("light", "light (hypothetical)",
+                 f"Every flow's rate x {LIGHT_DEMAND_SCALE} (exact thinning): not calibrated",
+                 row=1),
+    ScenarioInfo("emergency-light", "emergency, light traffic",
+                 "The same six emergency vehicles on the light demand (no gridlock)",
+                 reference="light", row=1),
+]  # fmt: skip
+EMERGENCY_SCENARIOS = (EMERGENCY, EMERGENCY_LIGHT)
+NOTES: tuple[str, ...] = ()
+README_SOURCE = ("results/m5_stress/summary.csv", "scripts/m5_stress_tests.py")
+
+
+def build_scenario_files() -> bool:
+    """Write the four scenario files; return True if the event size is a placeholder."""
+    spec = read_event_spec(EVENT_SPEC)
+    write_event_routes(DELAND_NET, PEAK_ROUTES, OSM_SNAPSHOT, spec, EVENT_ROUTES)
+    write_incident(DELAND_NET, INCIDENT_FILE)
+    write_emergency_routes(DELAND_NET, EMERGENCY_ROUTES)
+    write_scaled_routes(PEAK_ROUTES, LIGHT_DEMAND_SCALE, LIGHT_ROUTES)
+    return spec.is_placeholder
+
+
+def main() -> int:
+    """Run the stress tests; return a process exit code."""
+    parser = argparse.ArgumentParser(description="Run the M5 stress tests.")
+    parser.add_argument("--report-only", action="store_true", help="Rebuild reports from CSVs.")
+    parser.add_argument("--quick", action="store_true", help="One run, one seed (for CI).")
+    parser.add_argument("--workers", type=int, default=min(4, os.cpu_count() or 1))
+    args = parser.parse_args()
+
+    print("OmniFlow M5: stress tests")
+    placeholder = build_scenario_files()
+    print(f"  Scenarios     : {INCIDENT_FILE.parent.relative_to(REPO_ROOT).as_posix()}/"
+          f"{' (event size is a PLACEHOLDER)' if placeholder else ''}")  # fmt: skip
+    design = build_baseline_plans(DELAND_NET, PEAK_ROUTES, FIXED_TIME_PROGRAMS, ACTUATED_PROGRAMS)
+    lanes, watches = queue_lanes(design.timings), signal_watches(design)
+    raw = RESULTS_DIR / "raw" / "m5_stress"
+    factories = controller_factories(DELAND_NET, FIXED_TIME_PROGRAMS, ACTUATED_PROGRAMS)
+    baselines = list(CONTROLLER_NAMES)
+    selection = read_selection(M4_RESULTS_DIR / "selected_checkpoints.csv", REPO_ROOT)
+    rl_names = [f"rl-run{run}" for run in sorted(selection)]
+    for run, (checkpoint, _) in selection.items():
+        factories[f"rl-run{run}"] = policy_factory(DELAND_NET, checkpoint.path, f"rl-run{run}")
+    controllers = baselines + rl_names
+
+    def priority(name: str) -> functools.partial:
+        return functools.partial(make_with_priority, factories[name], DELAND_NET)
+
+    if args.quick:
+        # The light emergency scenario: fast, and it loads the light demand and
+        # the emergency vehicles together.
+        scenario, name, seed = EMERGENCY_LIGHT, "fixed-time+priority", TEST_SEEDS[0]
+        job = Job(scenario, name, priority("fixed-time"), seed, raw / "quick", lanes, watches)
+        [result] = run_jobs([job], workers=1)
+        tripinfo = raw / "quick" / f"tripinfo_{scenario.name}_{name}_seed{seed}.xml"
+        delays = emergency_delays(tripinfo)
+        print(f"  {scenario.name}, {name}, seed {seed}: delay {result.mean_delay_s} s, "
+              f"{len(delays)} emergency vehicles, their mean delay "
+              f"{sum(delays) / max(1, len(delays)):.1f} s")  # fmt: skip
+        committed = M5_RESULTS_DIR / "runs.csv"
+        if committed.exists():
+            key = (scenario.name, name, seed)
+            same = [
+                r for r in read_runs_csv(committed) if (r.scenario, r.controller, r.seed) == key
+            ]
+            if same and same[0].cohort != result.cohort:
+                print(f"  FAIL: {result.cohort} vehicles, committed run had {same[0].cohort}")
+                return 1
+            if same:
+                print(f"  (committed run: delay {same[0].mean_delay_s} s)")
+        if len(delays) != 6:
+            print("  FAIL: expected 6 emergency vehicles")
+            return 1
+        print("  Quick check passed.")
+        return 0
+
+    runs_csv, emergency_csv = M5_RESULTS_DIR / "runs.csv", M5_RESULTS_DIR / "emergency_vehicles.csv"
+    if not args.report_only:
+        jobs = [
+            Job(scenario, name, factories[name], seed, raw / scenario.name, lanes, watches)
+            for scenario in (INCIDENT, EVENT, EMERGENCY, LIGHT, EMERGENCY_LIGHT)
+            for seed in TEST_SEEDS
+            for name in controllers
+        ]
+        jobs += [
+            Job(scenario, name + PRIORITY, priority(name), seed, raw / scenario.name, lanes,
+                watches)
+            for scenario in EMERGENCY_SCENARIOS
+            for seed in TEST_SEEDS
+            for name in controllers
+        ]  # fmt: skip
+        print(f"  Running       : {len(jobs)} simulations on {args.workers} workers ...")
+        runs = run_jobs(jobs, args.workers)
+        M5_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        write_runs_csv(runs, runs_csv)
+        rows = []
+        for r in runs:
+            if r.scenario in {s.name for s in EMERGENCY_SCENARIOS}:
+                tripinfo = (
+                    raw / r.scenario / f"tripinfo_{r.scenario}_{r.controller}_seed{r.seed}.xml"
+                )
+                rows.append(emergency_row(r.scenario, r.controller, r.seed,
+                                          emergency_trips(tripinfo)))  # fmt: skip
+        write_emergency_csv(rows, emergency_csv)
+
+    stress_runs = read_runs_csv(runs_csv)
+    emergency = read_emergency_csv(emergency_csv)
+    for scenario in {r.scenario for r in stress_runs}:
+        for seed in TEST_SEEDS:
+            cohorts = {r.cohort for r in stress_runs if r.scenario == scenario and r.seed == seed}
+            if len(cohorts) != 1:
+                print(f"  FAIL: {scenario} seed {seed} has different vehicle sets: {cohorts}")
+                return 1
+    # Every run in one list: the M3 and M4 test runs are the "peak" scenario.
+    runs = (read_runs_csv(M3_RESULTS_DIR / "runs.csv") + read_runs_csv(M4_RESULTS_DIR / "runs.csv")
+            + stress_runs)  # fmt: skip
+    names = {i.name: controllers for i in INFOS}
+    for scenario in EMERGENCY_SCENARIOS:
+        names[scenario.name] = controllers + [c + PRIORITY for c in controllers]
+    tables = scenario_tables(runs, [i.name for i in INFOS], names)
+    write_scenario_summary_csv(tables, M5_RESULTS_DIR / "summary.csv")
+    plot_scenario_delays(tables, INFOS, controllers, M5_RESULTS_DIR / "stress_delay.png")
+    emergency_infos = [i for i in INFOS if i.name in {s.name for s in EMERGENCY_SCENARIOS}]
+    plot_emergency(emergency, emergency_infos, controllers, M5_RESULTS_DIR / "emergency.png")
+    inputs = {
+        p.relative_to(REPO_ROOT).as_posix(): fingerprint(p)
+        for p in (DELAND_NET, PEAK_ROUTES, INCIDENT_FILE, EVENT_ROUTES, EMERGENCY_ROUTES,
+                  LIGHT_ROUTES, EVENT_SPEC, *(c.path for c, _ in selection.values()))
+    }  # fmt: skip
+    summary = render_stress_summary(
+        runs=runs, tables=tables, infos=INFOS, controllers=controllers, rl_names=rl_names,
+        baselines=baselines, emergency=emergency,
+        emergency_scenarios=[s.name for s in EMERGENCY_SCENARIOS], placeholder_event=placeholder,
+        notes=NOTES, inputs=inputs, sumo_version=sumo_version(),
+    )  # fmt: skip
+    (M5_RESULTS_DIR / "summary.md").write_text(summary, encoding="utf-8", newline="\n")
+    readme = REPO_ROOT / "README.md"
+    block = stress_table_markdown(M5_RESULTS_DIR / "summary.csv", [i.name for i in INFOS],
+                                  *README_SOURCE)  # fmt: skip
+    readme.write_text(replace_block(readme.read_text(encoding="utf-8"), "m5-results", block),
+                      encoding="utf-8", newline="\n")  # fmt: skip
+    print(f"  Reports       : {M5_RESULTS_DIR.relative_to(REPO_ROOT).as_posix()}/ and README.md")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

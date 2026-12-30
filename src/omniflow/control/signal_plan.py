@@ -10,11 +10,17 @@ Sources of the numbers:
 * **Phases**: the ones netconvert built for each signal (M1 network).
 * **Yellow** (ITE kinematic formula): Y = t + v / (2a), with reaction time
   t = 1.0 s, comfortable deceleration a = 3.05 m/s^2 (10 ft/s^2) and v the
-  highest approach speed limit. Rounded up to 0.5 s, at least 3 s.
+  highest approach speed limit. Rounded up to a whole second, at least 3 s.
 * **All-red** (ITE): R = (W + L) / v, with W the width of the intersection
-  and L = 6.1 m (20 ft) the length of a car. Rounded up to 0.5 s, 1-3 s.
+  and L = 6.1 m (20 ft) the length of a car. Rounded up to a whole second, 1-3 s.
 * **Cycle and green splits** (Webster's method) from the calibrated demand,
   with a saturation flow of 1,800 vehicles per hour per lane.
+
+Every duration is a **whole number of seconds**. The simulation moves in 1 s
+steps, and SUMO shows a fractional program phase on a rounded-down clock
+(a 3.5 s yellow followed by a 1.5 s all-red is shown as 3 s and 2 s), while
+the Python controllers would show the same phases as 4 s and 1 s. Whole
+seconds make every controller show exactly the designed times (M5 finding).
 
 These are standard textbook values, to be checked against FDOT's Traffic
 Engineering Manual and, ideally, the real timing sheets.
@@ -51,19 +57,28 @@ MAX_CYCLE_S = 150.0
 MAX_FLOW_RATIO_SUM = 0.9
 
 
-def round_up_half(value: float) -> float:
-    """Round up to the next multiple of 0.5 (signal controllers time in 0.5 s steps)."""
-    return math.ceil(value * 2 - 1e-9) / 2
+def round_up_whole(value: float) -> float:
+    """Round up to a whole number of seconds.
+
+    The simulation moves in one-second steps, so a light can only show a
+    whole number of seconds. With half seconds (as first built in M3), SUMO's
+    own programs showed a 3.5 s yellow as 3 s (then 4 s) and our Python
+    switcher as 4 s: the two kinds of controller saw different yellows, and
+    SUMO's were shorter than the ITE value. Rounding up to whole seconds
+    makes every controller show exactly the same intervals, never shorter
+    than the formula.
+    """
+    return float(math.ceil(value - 1e-9))
 
 
 def yellow_time(speed_ms: float) -> float:
-    """ITE yellow change interval for an approach speed in m/s."""
-    return max(3.0, round_up_half(REACTION_TIME_S + speed_ms / (2 * DECELERATION_MS2)))
+    """ITE yellow change interval for an approach speed in m/s (whole seconds)."""
+    return max(3.0, round_up_whole(REACTION_TIME_S + speed_ms / (2 * DECELERATION_MS2)))
 
 
 def all_red_time(width_m: float, speed_ms: float) -> float:
-    """ITE all-red clearance interval for an intersection width and speed."""
-    return min(3.0, max(1.0, round_up_half((width_m + VEHICLE_LENGTH_M) / speed_ms)))
+    """ITE all-red clearance interval for an intersection width and speed (whole seconds)."""
+    return min(3.0, max(1.0, round_up_whole((width_m + VEHICLE_LENGTH_M) / speed_ms)))
 
 
 def is_green(char: str) -> bool:
@@ -190,14 +205,14 @@ def webster_cycle(lost_time_s: float, flow_ratio_sum: float) -> float:
         flow_ratio_sum: Y, the sum of the critical flow ratios of all phases.
 
     Returns:
-        The cycle length in seconds, between ``MIN_CYCLE_S`` and
-        ``MAX_CYCLE_S``. An intersection with Y above ``MAX_FLOW_RATIO_SUM``
-        is over capacity and gets the longest cycle.
+        The cycle length in whole seconds (rounded up), between
+        ``MIN_CYCLE_S`` and ``MAX_CYCLE_S``. An intersection with Y above
+        ``MAX_FLOW_RATIO_SUM`` is over capacity and gets the longest cycle.
     """
     if flow_ratio_sum >= MAX_FLOW_RATIO_SUM:
         return MAX_CYCLE_S
     cycle = (1.5 * lost_time_s + 5) / (1 - flow_ratio_sum)
-    return min(MAX_CYCLE_S, max(MIN_CYCLE_S, cycle))
+    return min(MAX_CYCLE_S, max(MIN_CYCLE_S, round_up_whole(cycle)))
 
 
 def webster_greens(
@@ -207,6 +222,11 @@ def webster_greens(
 
     Phases that would get less than the minimum get exactly the minimum; the
     remaining green is shared by the others in proportion to their y.
+
+    Greens are whole seconds that add up exactly to C - L (largest remainder
+    rounding). The simulation steps in whole seconds, and SUMO shows a 16.8 s
+    green as 16 s in every cycle (the 0.8 s always goes to the next phase),
+    so fractional greens would quietly change the plan.
 
     Raises:
         ValueError: If the cycle cannot fit the minimum greens.
@@ -227,7 +247,13 @@ def webster_greens(
         for i in short:
             fixed[i] = min_green_s
     result = {**greens, **fixed}
-    return [round(result[i], 1) for i in range(len(flow_ratios))]
+    exact = [result[i] for i in range(len(flow_ratios))]
+    whole = [math.floor(g + 1e-9) for g in exact]
+    leftover = round(available - sum(whole))
+    by_remainder = sorted(range(len(exact)), key=lambda i: (whole[i] - exact[i], i))
+    for i in by_remainder[:leftover]:
+        whole[i] += 1
+    return [float(g) for g in whole]
 
 
 def movement_lane_flows(routes_file: Path, net_file: Path) -> dict[tuple[str, str], float]:
@@ -358,8 +384,8 @@ def design_fixed_time(
         start_of_phase = sum(
             g + timing.yellow_s + timing.all_red_s for g in plan.greens_s[:phase_index]
         )
-        offset = (travel_s - start_of_phase) % plan.cycle_s
-        plans[tid] = FixedTimePlan(plan.tls_id, plan.cycle_s, plan.greens_s, round(offset, 1),
+        offset = float(round(travel_s - start_of_phase) % plan.cycle_s)
+        plans[tid] = FixedTimePlan(plan.tls_id, plan.cycle_s, plan.greens_s, offset,
                                    plan.flow_ratios, True)  # fmt: skip
     return plans
 

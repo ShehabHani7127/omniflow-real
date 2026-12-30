@@ -12,6 +12,7 @@ from omniflow.control.baselines import (
     build_baseline_plans,
     controller_factories,
     make_max_pressure_controller,
+    make_program_controller,
 )
 from omniflow.control.signal_plan import (
     MIN_GREEN_S,
@@ -196,3 +197,48 @@ def test_signal_use_is_recorded_for_a_fixed_plan(toy_scenario, toy_plans, tmp_pa
         changes_per_cycle * 3600 / plan.cycle_s, rel=0.02
     )
     assert use.main_green_share == pytest.approx(plan.greens_s[0] / plan.cycle_s, abs=0.01)
+
+
+def interval_lengths(states: list[str]) -> set[tuple[str, int]]:
+    """The (kind, seconds) of every complete yellow and all-red period in a state log."""
+    lengths, previous, run = set(), states[0], 1
+    for state in states[1:]:
+        if state == previous:
+            run += 1
+            continue
+        if "y" in previous:
+            lengths.add(("yellow", run))
+        elif not any(c in "Gg" for c in previous):
+            lengths.add(("all-red", run))
+        previous, run = state, 1
+    return lengths
+
+
+def test_sumo_programs_and_python_controllers_show_identical_change_intervals(
+    toy_scenario, toy_plans
+):
+    # Found in M5: with half-second intervals the two kinds of controller showed
+    # different yellows (SUMO programs 3 s, the Python switcher 4 s for 3.5 s).
+    design, out = toy_plans
+    [timing] = design.timings.values()
+    expected = {("yellow", int(timing.yellow_s)), ("all-red", int(timing.all_red_s))}
+    for controller in (
+        make_program_controller(
+            "fixed-time", out / "fixed.add.xml", "fixed", toy_scenario.net_file
+        ),
+        make_max_pressure_controller(toy_scenario.net_file),
+    ):
+        conn = get_connection("libsumo")
+        conn.start([str(sumo_binary("sumo")), "-n", str(toy_scenario.net_file), "-r",
+                    str(toy_scenario.route_file), "-a", str(out / "fixed.add.xml"),
+                    "--no-step-log", "true"])  # fmt: skip
+        states = []
+        try:
+            controller.start(conn)
+            for second in range(900):
+                controller.step(conn, float(second))
+                conn.simulationStep()
+                states.append(conn.trafficlight.getRedYellowGreenState("C"))
+        finally:
+            conn.close()
+        assert interval_lengths(states) == expected, controller.name

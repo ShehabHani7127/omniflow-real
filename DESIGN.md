@@ -400,12 +400,25 @@ they decide to end a green phase*. Everything else is held equal.
 | Rule | Same for all controllers? |
 |------|---------------------------|
 | Phases (which movements get green together) and their order | yes, taken from the network's signal program |
-| Yellow time | yes: ITE formula 1.0 s + v / (2 × 3.05 m/s²), rounded up to 0.5 s, at least 3 s, with v the fastest approach speed limit **[built in M3]** |
-| All-red clearance time | yes: ITE formula (W + 6.1 m) / v, rounded up to 0.5 s, between 1 and 3 s, with W the intersection's size **[built in M3]** |
+| Yellow time | yes: ITE formula 1.0 s + v / (2 × 3.05 m/s²), rounded up to a whole second, at least 3 s, with v the fastest approach speed limit **[built in M3]** |
+| All-red clearance time | yes: ITE formula (W + 6.1 m) / v, rounded up to a whole second, between 1 and 3 s, with W the intersection's size **[built in M3]** |
 | Minimum green | yes: 7 s **[built in M3]** |
 | Maximum green | yes: 60 s, for actuated, max-pressure and RL. Fixed-time greens come from Webster's formula and can be longer (see 6.2) |
 | What each controller can sense | stated per controller: actuated uses SUMO's own detectors, placed automatically near the stop line of each lane; max-pressure counts the vehicles on each whole incoming and outgoing lane |
 | Scenario, seed, simulation length, metric code | yes, enforced by the single runner |
+
+**Whole seconds (changed in M5).** M3 rounded yellow and all-red up to 0.5 s
+and kept fractional Webster greens. A check written in M5 found that this
+broke the "same yellow" rule: the simulation moves in 1 s steps, and SUMO
+shows a fractional program phase on a rounded-down clock (3.5 s yellow +
+1.5 s all-red became 3 s + 2 s for fixed-time and actuated), while the Python
+controllers (max-pressure, RL) showed 4 s + 1 s. Fractional greens inside a
+cycle were also shortened every cycle (16.8 s shown as 16 s). Every yellow,
+all-red, cycle, green and offset is now a whole number of seconds; Webster's
+greens are rounded so they still add up exactly to the cycle minus lost time.
+A test runs a SUMO program and a Python controller side by side and requires
+identical change intervals. All M3 and M4 numbers were regenerated after the
+change.
 
 ### 6.2 Fixed-time: a realistic plan
 
@@ -661,7 +674,7 @@ was.
 | Budget | 1,000,000 agent-steps per training run (one decision of one signal is one agent-step) |
 | Training runs | 3, differing only in the PPO seed and the training seeds (run r starts at seed 1000 + 10,000 r) |
 | Simulations in parallel | 4 (so 76 agents feed the policy at each step) |
-| Training demand | the peak scenario, scaled per episode by a random factor between 0.6 and 1.0 (SUMO `--scale`), so the policy also sees traffic the network can carry; evaluation always uses the unscaled demand |
+| Training demand | the peak scenario, with SUMO's `--scale` set per episode to a random factor between 0.6 and 1.0, so the policy also sees lighter traffic; evaluation always uses the unscaled demand. **Found in M5:** `--scale` always keeps the first vehicle of every flow, and the peak demand has 5,360 flows of about one vehicle each, so the factors kept about 75% to 100% of the vehicles, not 60% to 100% (`scripts/m5_sumo_scale_check.py`: 0.6 kept 75-76%, 0.3 kept 56%), and even the lightest episodes were still over capacity. The training still varied the demand; it was less varied than intended |
 | PPO | n_steps 256 per agent, batch 1,024, 10 epochs, learning rate 3e-4, gamma 0.99, GAE lambda 0.95, clip 0.2, entropy 0.01, value coefficient 0.5, gradient clip 0.5, two layers of 64 |
 | Hyperparameter settings tried | 1 |
 | Checkpoints | at 25, 50, 75 and 100% of the budget; the validation seeds choose one per run |
@@ -789,7 +802,7 @@ phase is green at the coordinated corridor signals).
 
 ---
 
-## 9. Experiment protocol **[planned]**
+## 9. Experiment protocol **[built: M3 to M5]**
 
 ### 9.1 Three sets of seeds
 
@@ -861,6 +874,37 @@ published, so anyone can recompute.
   controller can run under. Results are shown with and without it.
 - The size of the event surge needs a number from you (section 13). Until
   then it is a flagged placeholder.
+
+**Built (M5).** `scripts/m5_stress_tests.py` writes the scenario files into
+`network/scenarios/` (rebuilt byte-identically in CI) and runs every
+controller on every scenario with the 10 test seeds. The peak results are
+the M3 and M4 test runs, reused. What each scenario is, exactly:
+
+| Scenario | Built as |
+|----------|----------|
+| `light` (added) | Every flow's rate x 0.2 (`network/scenarios/light.rou.xml`), exact Poisson thinning. **Hypothetical, not calibrated**: it asks whether the ranking of the controllers depends on the overload of the peak (decision D8). The level was chosen by a rule fixed in advance, on validation seed 100 only: the largest of 0.5, 0.4, 0.3, 0.2, 0.1 at which all three baselines run with no teleport and every vehicle enters (`scripts/m5_choose_light_demand.py`, record in `results/m5_stress/light_demand_probe.csv`). Fixed-time and actuated already flow freely at 0.5; max-pressure has a few teleports at 0.3 to 0.5 (a side-street car waiting more than 300 s: max-pressure has no fairness guarantee), so the rule gives 0.2, roughly evening traffic. It is far below anything the RL policies saw in training |
+| `emergency-light` (added) | The light demand plus the same six emergency vehicles: what signal priority does when the emergency vehicles are not trapped in a gridlock |
+| `incident` | Woodland Blvd southbound, the 84 m block just south of New York Ave (edge `-190953506#3`), closed from 16:50 to 17:10 (2100-3300 s). A SUMO rerouter on every road makes drivers who would use it pick another route; vehicles already on it finish their way |
+| `event` | Extra trips leave the Stetson campus streets (59 street edges inside OSM relation 5986685), 16:45-17:15, to destinations weighted like the peak demand's. Size from `data/events/stetson_event.csv`: **400 vehicles, a placeholder** |
+| `emergency` | Six emergency vehicles, one every 10 minutes from 16:35, alternating direction, drive Woodland Blvd end to end (2.2 km, 10 signals). They obey the signals and other drivers do not pull over (SUMO's bluelight device is not used), so the results show only what the signals do for them. On the over-capacity peak they can be trapped: in a first check (fixed-time with priority, seed 0) one never entered within 30 minutes and another was stuck for 48 minutes. The report therefore splits their delay into waiting to enter and time lost after entering, and repeats the test on the light demand |
+
+**Emergency priority** (`omniflow.control.priority.EmergencyPriority`) wraps
+any controller. It watches for emergency vehicles within 300 m of a signal
+(SUMO tells each vehicle its next signals). For a request it:
+
+1. keeps the green if the vehicle's movement already has it;
+2. otherwise ends the running green early, but never a yellow or an all-red:
+   the normal yellow and all-red times are always shown in full;
+3. gives green to the first phase that serves the vehicle and holds it until
+   the vehicle has passed (at most 120 s);
+4. ends that green with yellow and all-red and hands the signal back: SUMO
+   programs resume their own program (fixed-time stays in step with its
+   cycle), Python controllers (max-pressure, RL) continue from what they
+   wanted to show.
+
+A test checks, for all three baselines on the toy intersection, that the
+layer makes emergency vehicles faster, never skips a yellow, never turns red
+into yellow, and changes nothing when no emergency vehicle is present.
 
 ---
 
