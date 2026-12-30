@@ -46,6 +46,7 @@ vision = [
 dev = [
     "pytest>=9.0",
     "ruff>=0.17",
+    "jsonschema>=4.23", # tests check the dashboard export against its JSON Schema (M7)
 ]
 
 [build-system]

@@ -1829,3 +1829,199 @@ show people. How did you handle both?**
   per-track movements are committed: data minimisation.
 
 </details>
+
+---
+
+## Milestone 7: the report, the dashboard export, and keeping words honest
+
+### 1. What was built
+
+Two documents, each built by a script from the committed result tables, in
+seconds, with no simulation:
+
+```bash
+uv run python scripts/m7_export_dashboard.py   # results/m7_export/omniflow_dashboard.json
+uv run python scripts/m7_build_report.py       # REPORT.md
+```
+
+| File | What it is |
+|------|------------|
+| `REPORT.md` | The research-style report: question, network, demand, controllers, protocol, results, discussion, limitations, reproducibility, data still needed |
+| `results/m7_export/omniflow_dashboard.json` | Everything a dashboard needs: intersections with coordinates, scenarios, controllers, every metric with mean, 95% interval and per-seed values, and the warnings |
+| `src/omniflow/export/dashboard.schema.json` | The contract: a JSON Schema that says exactly what the file contains |
+| `src/omniflow/export/report.py` | The report builder, including the `require(...)` checks on every written finding |
+| `tests/test_report.py`, `tests/test_export.py` | The committed files must equal a fresh build; the schema must accept the export and refuse broken ones |
+
+CI rebuilds both on Windows, macOS and Linux and fails if either would change.
+
+### 2. Six ideas you should be able to explain
+
+1. **One source of truth.** A number typed by hand into a report goes stale
+   the moment an experiment is rerun. Here the tables in `results/` are the
+   only source; the report and the export are *views* of them, rebuilt by a
+   script. A test fails if the committed report differs from a fresh build.
+2. **Claims as tests.** Numbers can be filled in automatically, but sentences
+   like "fixed-time is best at the peak" cannot. So every such sentence has a
+   `require(condition, claim)` next to it in the code. If a rerun makes the
+   claim false, the report refuses to build and names the sentence. Words and
+   data cannot drift apart silently.
+3. **Determinism.** The export has no timestamp and fixed rounding, and files
+   are written with LF line endings, so the same inputs give the same bytes
+   on every computer. That is what lets CI compare it with `git diff`.
+4. **A schema is a contract.** A JSON Schema says which fields exist, their
+   types and allowed values (latitude between -90 and 90; `family` one of four
+   names). The script validates every export against it, and tests check that
+   broken exports are refused. Whoever writes the dashboard side can rely on
+   it.
+5. **Provisional versioning.** The dashboard's real format is unknown, so the
+   export is version 0.x (semantic versioning: "0" means "may still change").
+   When a sample arrives, the format changes and the version goes up; nobody
+   is surprised.
+6. **Two roads to the same number.** The export recomputes every mean from the
+   per-run tables; the milestones computed them from memory. A test checks
+   both agree. When two independent paths give the same answer, both are
+   probably right.
+
+### 3. Design decisions and why
+
+| Decision | Why |
+|----------|-----|
+| The export includes `warnings` and `data_status` | A dashboard shows numbers without the paragraphs around them. "Over capacity", "placeholder event" and "uncalibrated" must travel with the numbers |
+| Per-seed values, not only means | A dashboard can draw the spread, or compare two controllers seed by seed, without rerunning anything |
+| Input fingerprints (SHA-256) in the export | Anyone can check which result tables a given export came from |
+| The report reads RL settings from `settings.json`, not from the training code | The training code needs PyTorch; the report must build on a plain install. It also reports what training *actually* used |
+| Scenario descriptions moved into the package | The M5 report and the export now share one description per scenario instead of two copies |
+| No new experiments in M7 | M7 explains and packages results; changing them would need the protocol of M3-M5 again |
+
+### 4. The hardest problem: a sentence that sounded right
+
+The first version of the report said emergency vehicles at the peak "spend
+most of their delay waiting to enter the network". It sounded right. While
+checking every sentence against a number, the emergency table said
+otherwise: for actuated control on seed 0, 1,008 s of 2,501 s was waiting;
+the rest was time lost on the road. The sentence was replaced with computed
+numbers (the average waits run from 314 s for fixed-time to 1,979 s for RL
+run 2, and 29 of 60 fixed-time trips finish). Two other phrases ("only
+run 0 improved", "far more often") became computed statements with a stated
+threshold. The lesson: a plausible sentence is not a checked sentence.
+
+Two smaller traps: GitHub's Windows runners use PowerShell, which only checks
+the *last* command of a step, so a failure in the first of two commands could
+pass unseen (each command now has its own step). And the report first
+imported a constant from the training code, which imports PyTorch: it would
+have crashed in CI, where the RL extra is not installed.
+
+### 5. The whole project in two minutes (for interviews)
+
+All numbers are from `REPORT.md`, which is generated from `results/`:
+
+1. **What:** a SUMO digital twin of downtown DeLand (19 signals, built from
+   OpenStreetMap), with traffic from FDOT counts, comparing fixed-time,
+   actuated, max-pressure and multi-agent RL under one fair protocol (same
+   scenarios, 10 test seeds, same simulation length, same safety rules,
+   same sensing range, one metrics module).
+2. **The honest problem:** the FDOT design-hour traffic does not fit the
+   simulated network; calibration failed (GEH < 5 at 6 of 16 locations, 0 of
+   3 hold-out), and even the best controller finishes only 39% of the
+   analysis-hour vehicles. I did not scale the demand down without data; I
+   labelled the scenario and built a tool to collect the missing counts.
+3. **The result:** in that overload, fixed-time wins (1,513 ± 64 s delay per
+   vehicle); the best RL run (1,784 ± 26 s) beats max-pressure (2,031 ± 42 s)
+   and ties actuated (1,856 ± 70 s). In light traffic the ranking flips:
+   max-pressure 44 s against about 70 s for the others.
+4. **Why it matters:** the ranking of controllers depends on the traffic
+   level, and a fair protocol can turn "RL wins" into "RL ties". That is a
+   result, not a failure.
+5. **What I would do next:** film the four intersections, recalibrate,
+   rerun everything (one command per milestone), then try RL with a reward
+   and sensing range that can see queues beyond 100 m.
+
+### 6. Try it yourself (about 15 minutes)
+
+```powershell
+uv run python scripts/m7_build_report.py
+uv run python scripts/m7_export_dashboard.py
+uv run pytest tests/test_report.py tests/test_export.py
+```
+
+1. Open `REPORT.md` on GitHub and read the abstract aloud: that is your
+   project summary.
+2. In `src/omniflow/export/report.py`, find
+   `require(d.best("peak") == "fixed-time", ...)` and change `"fixed-time"`
+   to `"actuated"`. Run `scripts/m7_build_report.py` and read the error. Then
+   undo the change.
+3. Open `results/m7_export/omniflow_dashboard.json` in a browser (Firefox and
+   Chrome show JSON nicely). Find the light scenario's max-pressure delay and
+   its ten per-seed values.
+
+### 7. Five interview questions
+
+**Q1. How do you make sure every number in your report is right?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- No number is typed by hand: a script builds the report from the result
+  tables, which the experiment scripts wrote.
+- CI rebuilds the report on three operating systems and fails if one byte
+  changes; a test does the same locally.
+- The export recomputes the means a second way and a test checks both agree.
+
+</details>
+
+**Q2. What happens if you rerun an experiment and a result changes?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- The numbers update automatically.
+- Every written finding is guarded by a check; if a finding is no longer
+  true, the report build stops and names the sentence to rewrite.
+- So the text can never claim something the data no longer shows: that is
+  the project's "never invent results" rule turned into code.
+
+</details>
+
+**Q3. You did not know the dashboard's format. How did you design the
+export?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- Made it self-describing: metric definitions, units, which direction is
+  better, scenarios and controllers explained inside the file.
+- Versioned it as 0.x (provisional) and documented it with a JSON Schema
+  that is enforced in tests.
+- When a sample arrives, either change the export or add a small adapter,
+  and bump the version. I asked for the sample instead of guessing.
+
+</details>
+
+**Q4. Why does the export carry warnings and per-seed values instead of
+just one number per controller?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- A dashboard separates numbers from their caveats; the warnings
+  ("over capacity", "placeholder") must travel with them.
+- One number hides uncertainty; with the interval and the ten seeds, a
+  viewer can see whether a difference is real.
+- Per-seed values allow paired comparisons in the dashboard without
+  rerunning simulations.
+
+</details>
+
+**Q5. With three more months, what would you do first, and why that?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- Data before algorithms: film the four intersections, hand-check the
+  counts, walk the corridor, get the timing sheets, recalibrate.
+- Rerun every milestone on the calibrated demand (one command each); the
+  ranking may change, as the light scenario suggests.
+- Only then improve RL (longer sensing, a reward that sees spillback,
+  larger budget), with the same validation-then-test protocol.
+
+</details>

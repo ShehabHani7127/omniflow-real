@@ -4,22 +4,22 @@ AI traffic signal control for downtown DeLand, Florida: a SUMO digital twin of
 the Woodland Blvd (US 17-92) corridor, with multi-agent reinforcement learning
 compared fairly against fixed-time and actuated signal control.
 
-> **Status: milestones M0 to M6 are complete** (design; road network; traffic
-> demand; baseline controllers and metrics; multi-agent reinforcement
-> learning; stress tests; vehicle counting from video). The demand is built
-> from FDOT's published counts, but it is **not yet calibrated**: the
-> simulated network cannot carry FDOT's design-hour traffic (see below). All
-> peak results therefore describe a heavily overloaded network, not normal
-> peak traffic. The video counting code is built and tested, but no DeLand
-> video has been counted yet: that needs the owner's videos.
+> **Status: all milestones (M0 to M7) are complete**, on the data available
+> so far. The demand is built from FDOT's published counts, but it is **not
+> yet calibrated**: the simulated network cannot carry FDOT's design-hour
+> traffic (see below), so all peak results describe a heavily overloaded
+> network, not normal peak traffic. The video counting tool is built and
+> tested, but no DeLand video has been counted yet, and the dashboard export's
+> format is provisional. The full write-up is [`REPORT.md`](REPORT.md).
 
-## What this project will do
+## What this project does
 
 1. Build the downtown DeLand road network from OpenStreetMap.
-2. Calibrate simulated traffic against real counts (FDOT data and counts from
-   intersection videos).
-3. Run three signal controllers on identical traffic: fixed-time, actuated,
-   and reinforcement learning (PPO, one shared policy for all intersections).
+2. Build simulated traffic from real counts and check it against them (FDOT
+   data now; turning counts from intersection videos once they are filmed).
+3. Run four kinds of signal controller on identical traffic: fixed-time,
+   actuated, max-pressure, and reinforcement learning (PPO, one shared policy
+   for all intersections).
 4. Report average delay, queue length, throughput and CO2, as mean and 95%
    confidence interval over several random seeds, including stress scenarios
    (incident, large event, emergency vehicle).
@@ -203,6 +203,27 @@ Until then, two labelled checks show what works:
   intersection): it shows the detector running end to end, and a tracking
   error of the kind the counting report flags.
 
+## Report and dashboard export (M7)
+
+* [`REPORT.md`](REPORT.md): the research-style report (method, results,
+  discussion, limitations, reproducibility). Every number in it is read from
+  the committed result tables, and every written finding is checked against
+  them: if a rerun changed a finding, the build stops instead of printing a
+  stale sentence.
+* [`results/m7_export/omniflow_dashboard.json`](results/m7_export/omniflow_dashboard.json):
+  every scenario, controller and metric (mean, 95% interval, per-seed values),
+  the intersections with coordinates, and the data's warnings, for the
+  OmniFlow web dashboard. **Provisional format** (`schema_version` 0.x,
+  documented by [`src/omniflow/export/dashboard.schema.json`](src/omniflow/export/dashboard.schema.json))
+  until a sample of the JSON the dashboard loads today is available.
+
+```bash
+uv run python scripts/m7_export_dashboard.py
+uv run python scripts/m7_build_report.py
+```
+
+Both take seconds and run in CI, which fails if either file would change.
+
 ## Quickstart
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a
@@ -258,11 +279,12 @@ Silicon (macOS 15 or newer). There is no package for Intel Macs.
 | M4 | Multi-agent reinforcement learning | done |
 | M5 | Stress tests | done (event size is a placeholder) |
 | M6 | Vehicle counting from video | done (code and checks; DeLand videos still to film) |
-| M7 | Report, dashboard export, polish | not started |
+| M7 | Report, dashboard export, polish | done (export format provisional) |
 
 ## Repository layout
 
 ```
+REPORT.md       the research-style report, generated from results/
 DESIGN.md       the plan: architecture, metrics, experiment protocol, risks
 LEARNING.md     plain-language notes on what was built and why, per milestone
 CLAUDE.md       project memory for AI-assisted sessions (goal, decisions, status)

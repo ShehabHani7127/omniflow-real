@@ -72,6 +72,14 @@ jobs:
       - name: M6 synthetic check of the counting logic
         run: uv run python scripts/m6_synthetic_check.py
 
+      # M7: both are built only from the committed result tables (seconds). Two
+      # steps, because PowerShell (Windows) only checks a step's last command.
+      - name: M7 dashboard export
+        run: uv run python scripts/m7_export_dashboard.py
+
+      - name: M7 research report
+        run: uv run python scripts/m7_build_report.py
+
       # The rebuilds must reproduce every committed file exactly, on every
       # operating system. (PNG figures are not compared: fonts differ by OS.)
       # One exception: macOS's netconvert writes one coordinate on the network's
@@ -93,6 +101,8 @@ jobs:
           results/m2_demand/summary.md
           results/m6_vision/synthetic_check.csv
           results/m6_vision/synthetic_check.md
+          results/m7_export/omniflow_dashboard.json
+          REPORT.md
 
   # The RL and vision extras pull in PyTorch (several GB on Linux), so they get
   # one job of their own on one operating system instead of slowing down every

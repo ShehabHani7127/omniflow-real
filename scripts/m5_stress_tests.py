@@ -57,7 +57,7 @@ from omniflow.rl.evaluation import policy_factory, read_selection
 from omniflow.runner import Job, Scenario, run_jobs
 from omniflow.stress.report import (
     PRIORITY,
-    ScenarioInfo,
+    SCENARIO_INFOS,
     emergency_delays,
     emergency_row,
     emergency_trips,
@@ -92,23 +92,7 @@ EMERGENCY = Scenario("emergency", DELAND_NET, PEAK_ROUTES, SIM_END_S,
                      extra_route_files=(EMERGENCY_ROUTES,))  # fmt: skip
 EMERGENCY_LIGHT = Scenario("emergency-light", DELAND_NET, LIGHT_ROUTES, SIM_END_S,
                            extra_route_files=(EMERGENCY_ROUTES,))  # fmt: skip
-INFOS = [
-    ScenarioInfo("peak", "peak (reference)", "Nothing: the M3/M4 peak, over capacity"),
-    ScenarioInfo("incident", "incident",
-                 "Woodland Blvd southbound closed south of New York Ave, 16:50-17:10; drivers "
-                 "reroute"),
-    ScenarioInfo("event", "event (placeholder size)",
-                 "Extra trips leave the Stetson campus, 16:45-17:15 (size: "
-                 "data/events/stetson_event.csv)"),
-    ScenarioInfo("emergency", "emergency",
-                 "Six emergency vehicles drive Woodland Blvd end to end, one every 10 minutes"),
-    ScenarioInfo("light", "light (hypothetical)",
-                 f"Every flow's rate x {LIGHT_DEMAND_SCALE} (exact thinning): not calibrated",
-                 row=1),
-    ScenarioInfo("emergency-light", "emergency, light traffic",
-                 "The same six emergency vehicles on the light demand (no gridlock)",
-                 reference="light", row=1),
-]  # fmt: skip
+INFOS = SCENARIO_INFOS
 EMERGENCY_SCENARIOS = (EMERGENCY, EMERGENCY_LIGHT)
 NOTES: tuple[str, ...] = (
     "**Under overload the ranking does not move.** In the incident, event and emergency "

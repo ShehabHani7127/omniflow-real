@@ -926,7 +926,7 @@ for every controller in light traffic, to 40-58 s.
 
 ---
 
-## 10. Vision counting (M6) and dashboard export (M7) **[vision built in M6; export planned]**
+## 10. Vision counting (M6), dashboard export and report (M7) **[built; export format provisional]**
 
 ### 10.1 Vision
 
@@ -984,17 +984,40 @@ video -> YOLO11n finds cars, motorcycles, buses, trucks in about 10 frames per s
   is fine for an open research repository, but it would need attention before
   any commercial use. (This is a flag, not legal advice.)
 
-### 10.2 Dashboard export
+### 10.2 Dashboard export **[built in M7; format provisional]**
 
-A versioned JSON file (`schema_version` field) holding: provenance, the
-intersections with coordinates, scenarios, controllers, and for every metric
-the mean, the confidence interval, the number of seeds and the per-seed
-values. The format is documented by a JSON Schema file, and a test validates
-every export against it.
+`scripts/m7_export_dashboard.py` writes `results/m7_export/omniflow_dashboard.json`
+from the committed result tables only (no simulation), with no timestamps and
+fixed rounding, so CI rebuilds it byte for byte. It holds:
 
-Open point: I do not know what your existing dashboard expects. I need a
-sample of the JSON it loads today, or access to its code (section 13). No
-dashboard repository is visible from this session.
+- `schema_version` (0.x while provisional) and `format_status`;
+- provenance: the generating script, the SUMO version and the SHA-256 of
+  every input table;
+- `data_status` and `warnings`: calibration (GEH counts), over capacity,
+  placeholder event, measured turning counts, vision accuracy, written so a
+  dashboard can show them next to the numbers;
+- metric definitions (label, unit, lower is better);
+- the 19 intersections with coordinates; the scenarios; the controllers;
+- for every scenario, controller and metric: mean, 95% interval, number of
+  seeds, the seeds and every seed's value; the paired comparisons of M3/M4;
+  emergency-vehicle delays from M5.
+
+`src/omniflow/export/dashboard.schema.json` (JSON Schema 2020-12) documents
+the format; the script and the tests validate every export against it, and a
+test checks every mean against the milestones' own summary tables.
+
+**Still open:** the dashboard's own input format. No sample of the JSON it
+loads today, and no access to its code, was available (section 13). When one
+is, the export is adapted (or an adapter is added) and the version goes up.
+
+### 10.3 The report **[built in M7]**
+
+`scripts/m7_build_report.py` writes `REPORT.md`. Every number is read from the
+result tables. Every written finding (for example "fixed-time is best at the
+peak") is checked against them by `require(...)` in
+`src/omniflow/export/report.py`: if a rerun changes a finding, the build stops
+and names the claim, so the text cannot silently disagree with the data. A
+test fails if the committed `REPORT.md` differs from a fresh build.
 
 ---
 
