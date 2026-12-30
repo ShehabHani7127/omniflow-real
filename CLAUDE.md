@@ -45,7 +45,7 @@ interviews and graduate school applications. Therefore:
 | M1 Network from OpenStreetMap | **Done, approved 2026-12-30** (owner: "continue") | 19 signals; network rebuilt in M2 without right-before-left junctions |
 | M2 Demand and calibration | **Done, approved 2026-12-30** (owner: "Start M3 now"). Calibration target NOT met | `scripts/m2_build_demand.py`; FDOT AADT downloaded |
 | M3 Baselines and metrics | **Done** (on the over-capacity peak scenario, D8) | `scripts/run_baselines.py`; fixed-time, actuated, max-pressure; 10 test seeds |
-| M4 Multi-agent RL | **Done** (same over-capacity scenario) | `scripts/m4_train_rl.py`, `scripts/m4_evaluate_rl.py`; 3 PPO runs; fixed-time still best; best RL run beats actuated and max-pressure |
+| M4 Multi-agent RL | **Done** (same over-capacity scenario) | `scripts/m4_train_rl.py`, `scripts/m4_evaluate_rl.py`; 3 PPO runs; fixed-time still best; best RL run beats max-pressure, ties actuated (rerun in M5 with whole-second timing) |
 | M5 Stress tests | Not started | |
 | M6 Vision counting | Not started | Needs the owner's videos |
 | M7 Report, dashboard export, polish | Not started | Needs a sample of the dashboard's JSON |
@@ -334,7 +334,12 @@ tests/         pytest; conftest.py provides toy_scenario, tiny_osm_file (a hand-
     delay, test seeds once. One hyperparameter setting. Baseline test numbers
     are reused from results/m3_baselines/runs.csv (cohorts checked equal).
 31. **Long jobs** (training) run detached with `setsid nohup` from a script in
-    the scratchpad: background tasks are stopped after 2 hours.
+    the scratchpad: background tasks are stopped after 2 hours. **Do not end
+    the turn while one runs:** when the session goes idle the container is
+    suspended and every process dies (2026-12-30: RL run 1 was killed this way;
+    files on disk survived). Stay active by polling with `sleep` (under 10 min
+    per command) until the job has finished, and write each step's output to
+    disk so a restart can resume from the last finished step.
 32. **Stress tests (M5)**: scenarios are files in `network/scenarios/` (rebuilt
     byte-identically in CI), never controller code. incident = rerouter closes
     `-190953506#3` (Woodland SB south of NY Ave) 2100-3300 s; event = 400

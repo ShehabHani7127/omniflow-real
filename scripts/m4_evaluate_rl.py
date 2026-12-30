@@ -75,14 +75,19 @@ NOTES = (
     "controllers only see 100 m of each approach. Likely reason, not yet tested: in this "
     "overload the zones on busy and quiet approaches are both full, so they look alike, and "
     "the green is split more evenly than the demand.",
-    "**RL changes phase far more often than any baseline** (green-time table). Every change "
-    "costs a yellow and an all-red interval in which no one moves. The reward counts halted "
-    "vehicles inside the 100 m zones only, so it cannot see the queue beyond them or the "
-    "vehicles still waiting to enter the network.",
+    "**The best RL run beats max-pressure but only ties actuated.** Its difference to "
+    "actuated is negative, but the 95% interval includes zero (paired table), so no claim "
+    "either way. Before the whole-second timing fix (DESIGN.md 6.1) the same comparison came "
+    "out in RL's favour: a reminder that a small edge can depend on details of the setup.",
+    "**Runs 0 and 2 change phase far more often than any baseline; run 1 about as often as "
+    "fixed-time** (green-time table). Every change costs a yellow and an all-red interval in "
+    "which no one moves. The reward counts halted vehicles inside the 100 m zones only, so it "
+    "cannot see the queue beyond them or the vehicles still waiting to enter the network.",
     "**The three training runs differ a lot**, and that spread is part of the result: one "
-    'run of RL proves little. Run 2 settled on "switch as soon as the minimum green ends" '
-    "(its chosen checkpoint gives exactly the same simulations as run 0's first checkpoint; "
-    "see above), a local optimum of training that PPO did not escape.",
+    "run of RL proves little. Only run 0's training return clearly improved (training "
+    "table); runs 1 and 2 stayed flat, and run 1's first two checkpoints act identically on "
+    "every validation seed (see above). PPO made little progress in those two runs within "
+    "the budget.",
     "**This RL is untuned on purpose:** one hyperparameter setting and a budget fixed before "
     "training, like the baselines' zero tuning. Run 0's training return was still improving "
     "at the end (training table). Not tried, and each would count as a new setting chosen on "

@@ -122,12 +122,12 @@ uv run --extra rl python scripts/m4_evaluate_rl.py
 <!-- begin:m4-results -->
 | Controller | Delay per vehicle (s) | Queue per signal lane (veh) | Throughput (veh/h) | CO2 per vehicle (g) | Not finished or never entered |
 |---|---|---|---|---|---|
-| fixed-time | 1,474 ± 54 | 4.37 ± 0.17 | 3,220 ± 144 | 1,965 ± 50 | 59% |
-| actuated | 1,826 ± 68 | 5.18 ± 0.30 | 2,476 ± 182 | 2,136 ± 51 | 70% |
-| max-pressure | 2,011 ± 82 | 5.93 ± 0.25 | 1,882 ± 173 | 2,284 ± 44 | 78% |
-| rl-run0 | 1,748 ± 60 | 4.70 ± 0.23 | 2,742 ± 143 | 2,024 ± 47 | 68% |
-| rl-run1 | 1,819 ± 46 | 4.98 ± 0.21 | 2,549 ± 118 | 2,073 ± 40 | 71% |
-| rl-run2 | 2,011 ± 23 | 5.63 ± 0.13 | 2,032 ± 68 | 2,151 ± 25 | 77% |
+| fixed-time | 1,513 ± 64 | 4.49 ± 0.19 | 3,163 ± 168 | 1,991 ± 47 | 61% |
+| actuated | 1,856 ± 70 | 5.30 ± 0.27 | 2,390 ± 163 | 2,156 ± 54 | 72% |
+| max-pressure | 2,031 ± 42 | 6.03 ± 0.21 | 1,834 ± 92 | 2,295 ± 46 | 78% |
+| rl-run0 | 1,784 ± 26 | 5.02 ± 0.12 | 2,679 ± 90 | 2,075 ± 27 | 69% |
+| rl-run1 | 1,957 ± 31 | 5.36 ± 0.24 | 2,180 ± 92 | 2,113 ± 34 | 75% |
+| rl-run2 | 2,015 ± 17 | 5.68 ± 0.17 | 2,046 ± 39 | 2,155 ± 16 | 77% |
 
 Mean ± 95% confidence interval over 10 test seeds. Source: `results/m4_rl/summary.csv`, written by `scripts/m4_evaluate_rl.py`.
 <!-- end:m4-results -->

@@ -1,4 +1,4 @@
 run,agent_steps,checkpoint,mean_validation_delay_s
-0,1000000,results/models/m4/run0/checkpoint_1000000.zip,1721.83
-1,1000000,results/models/m4/run1/checkpoint_1000000.zip,1798.53
-2,1000000,results/models/m4/run2/checkpoint_1000000.zip,1969.41
+0,1000000,results/models/m4/run0/checkpoint_1000000.zip,1720.83
+1,1000000,results/models/m4/run1/checkpoint_1000000.zip,1940.44
+2,500000,results/models/m4/run2/checkpoint_500000.zip,1969.4

@@ -680,11 +680,14 @@ was.
 | Checkpoints | at 25, 50, 75 and 100% of the budget; the validation seeds choose one per run |
 
 **Result (M4)** (`results/m4_rl/summary.md`, generated): on the test seeds
-fixed-time stays best on every metric. The best training run beats actuated
-and max-pressure on delay (paired, confidence intervals exclude zero); the
-second ties actuated; the third converged to "switch as soon as allowed" and
-ties max-pressure. All adaptive controllers give the main road much less
-green than fixed-time; RL changes phase most often. The summary lists the
+fixed-time stays best on every metric. The best training run beats
+max-pressure on delay (paired, confidence interval excludes zero) and ties
+actuated (the interval includes zero); the second is worse than actuated and
+better than max-pressure; the third ties max-pressure. Only the best run's
+training return clearly improved. All adaptive controllers give the main road
+much less green than fixed-time; two of the three RL runs change phase far
+more often than any baseline. (After the whole-second timing fix of M5; the
+first M4 evaluation had the best run clearly ahead of actuated.) The summary lists the
 explanations, separating evidence from untested hypotheses (the 100 m
 sensing horizon in overload; a reward blind to vehicles beyond the zones).
 

@@ -844,7 +844,8 @@ time is shared between phases.
 safely can") and then an all-red (everyone red, so the last car through can
 clear the intersection). The ITE formulas: yellow = reaction time + speed /
 (2 × comfortable braking); all-red = (intersection width + car length) /
-speed. At 30 mph that is 3.5 s of yellow. No one moves during these seconds:
+speed. At 30 mph (13.4 m/s) the yellow formula gives 3.2 s; since M5 every
+time is rounded up to a whole second, so 4 s. No one moves during these seconds:
 every phase change costs them.
 
 **Webster's method.** For each phase, take the busiest lane's demand divided
@@ -1073,13 +1074,16 @@ Read the code in this order:
 | `src/omniflow/rl/evaluation.py` | Choosing checkpoints on validation seeds; the report |
 
 **The result, in one paragraph.** On the 10 test seeds, the best RL run
-(run 0) had a mean delay of 1,748 s per vehicle: clearly better than
-actuated (1,826 s) and max-pressure (2,011 s), and clearly worse than
-fixed-time (1,474 s). The second run tied actuated; the third settled on a
-trivial rule and tied max-pressure. Fixed-time remains the best controller
-in this overloaded scenario, on every metric. The numbers, with confidence
-intervals and paired comparisons, are in `results/m4_rl/summary.md`; the
-README table is generated from the same file.
+(run 0) had a mean delay of 1,784 s per vehicle: clearly better than
+max-pressure (2,031 s), level with actuated (1,856 s: the difference is not
+clear in the paired comparison), and clearly worse than fixed-time
+(1,513 s). The second run was worse than actuated and better than
+max-pressure; the third tied max-pressure. Fixed-time remains the best
+controller in this overloaded scenario, on every metric. The numbers, with
+confidence intervals and paired comparisons, are in
+`results/m4_rl/summary.md`; the README table is generated from the same
+file. (These are the numbers after the whole-second timing fix of M5; the
+first M4 run had RL run 0 clearly ahead of actuated. See the M5 section.)
 
 ### 2. Seven ideas you should be able to explain
 
@@ -1162,28 +1166,28 @@ Test seeds, mean ± 95% confidence interval (copied from
 
 | Controller | Delay per vehicle (s) | Throughput (veh/h) | Phase changes per signal-hour | Main-road green share |
 |---|---|---|---|---|
-| fixed-time | 1,474 ± 54 | 3,220 ± 144 | 141 | 63% |
-| actuated | 1,826 ± 68 | 2,476 ± 182 | 113 | 46% |
-| max-pressure | 2,011 ± 82 | 1,882 ± 173 | 111 | 35% |
-| rl-run0 | 1,748 ± 60 | 2,742 ± 143 | 213 | 33% |
-| rl-run1 | 1,819 ± 46 | 2,549 ± 118 | 193 | 31% |
-| rl-run2 | 2,011 ± 23 | 2,032 ± 68 | 240 | 22% |
+| fixed-time | 1,513 ± 64 | 3,163 ± 168 | 133 | 64% |
+| actuated | 1,856 ± 70 | 2,390 ± 163 | 110 | 45% |
+| max-pressure | 2,031 ± 42 | 1,834 ± 92 | 110 | 34% |
+| rl-run0 | 1,784 ± 26 | 2,679 ± 90 | 214 | 32% |
+| rl-run1 | 1,957 ± 31 | 2,180 ± 92 | 137 | 29% |
+| rl-run2 | 2,015 ± 17 | 2,046 ± 39 | 186 | 28% |
 
 What it means, from the evidence to the guesses:
 
-1. **RL learned something real.** Run 0's validation delay fell from 1,969 s
-   (first checkpoint) to 1,722 s (last), and on the test seeds it beat
-   actuated by 78 s (95% interval 13 to 143 s) and max-pressure by 263 s,
-   paired on the same seeds. Its training return was still rising at the end.
+1. **RL learned something real.** Run 0's validation delay fell from 1,987 s
+   (first checkpoint) to 1,721 s (last), and on the test seeds it beat
+   max-pressure by 248 s (95% interval 195 to 300 s), paired on the same
+   seeds. Against actuated it was 73 s better on average, but the interval
+   (-150 to +5 s) includes zero: a tie. Its training return was still rising
+   at the end.
 2. **One RL run proves little.** The three runs differ only in their random
-   seeds, yet range from "beats actuated" to "ties max-pressure". Run 2's
-   chosen policy produces exactly the same simulations as run 0's first
-   checkpoint: in every state the simulation reaches, it switches as soon
-   as the minimum green allows (240 changes per hour is what that rule
-   gives). PPO got stuck in that local optimum. This is why we report every
-   run, not the best one.
+   seeds, yet range from "ties actuated" to "ties max-pressure". Only run 0's
+   training return clearly improved; runs 1 and 2 stayed flat, and run 1's
+   first two checkpoints act identically on every validation seed. This is
+   why we report every run, not the best one.
 3. **Fixed-time wins by giving the main road long greens.** It gives
-   Woodland 63% of the green; every adaptive controller gives it 46% or
+   Woodland 64% of the green; every adaptive controller gives it 45% or
    less, and RL the least. Fixed-time's plan is computed from the scenario's
    own hourly demand (Webster), which is information the adaptive
    controllers do not get, and its greens are not capped at 60 s.
@@ -1191,9 +1195,9 @@ What it means, from the evidence to the guesses:
    the queues on Woodland are much longer than 100 m. Once the zones on a
    busy and a quiet approach are both full, they look the same, to RL and to
    max-pressure alike, so green gets split more evenly than the demand.
-5. **RL changes phase too often.** 213 changes per hour against 141 for
-   fixed-time: every change costs a yellow and an all-red interval in which
-   no one moves. The reward only counts halted vehicles inside the zones,
+5. **RL changes phase too often.** Run 0 makes 214 changes per signal-hour
+   against 133 for fixed-time: every change costs a yellow and an all-red
+   interval in which no one moves. The reward only counts halted vehicles inside the zones,
    so it never "sees" the vehicles waiting beyond them or waiting to enter.
 
 What could be tried next (each counts as a new setting, chosen on the
