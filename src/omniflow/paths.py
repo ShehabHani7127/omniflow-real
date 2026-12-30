@@ -37,3 +37,10 @@ TURNING_MOVEMENTS_CSV = COUNTS_DIR / "turning_movements.csv"
 DEMAND_DIR = NETWORK_DIR / "demand"
 #: Generated tables, figures and reports of milestone M2.
 M2_RESULTS_DIR = RESULTS_DIR / "m2_demand"
+
+#: Signal programs of the baseline controllers (milestone M3).
+TLS_DIR = NETWORK_DIR / "tls"
+FIXED_TIME_PROGRAMS = TLS_DIR / "fixed_time.add.xml"
+ACTUATED_PROGRAMS = TLS_DIR / "actuated.add.xml"
+#: Generated tables, figures and reports of milestone M3.
+M3_RESULTS_DIR = RESULTS_DIR / "m3_baselines"

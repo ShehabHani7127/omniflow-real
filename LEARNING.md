@@ -793,3 +793,244 @@ passes?**
 - Reporting a failure with its cause is a result; a hidden fix is not.
 
 </details>
+
+---
+
+## Milestone 3: baseline controllers, and one fair way to measure them
+
+### 1. What was built
+
+Three standard ways to run traffic signals, tested on the same traffic, with
+one way to measure them:
+
+```bash
+uv run python scripts/run_baselines.py
+```
+
+| File | What it is |
+|------|------------|
+| `network/tls/fixed_time.add.xml` | The fixed-time plans: one SUMO signal program per intersection |
+| `network/tls/actuated.add.xml` | The actuated programs: same phases, flexible green times |
+| `results/m3_baselines/signal_plans.csv` | Every signal's cycle, greens, yellow, all-red and offset, in a table |
+| `results/m3_baselines/runs.csv` | Every number for every run (3 controllers × 10 seeds) |
+| `results/m3_baselines/summary.md` | The results, the health checks, the comparisons and how to read them |
+| `results/m3_baselines/baseline_results.png` | The four metrics with their confidence intervals |
+
+Read the code in this order:
+
+| File | Step |
+|------|------|
+| `src/omniflow/control/signal_plan.py` | Phases, yellow and all-red times, Webster's method, the green wave |
+| `src/omniflow/control/sensing.py` | What an adaptive controller can "see" (100 m from the stop line) |
+| `src/omniflow/control/controllers.py` | Fixed-time and actuated (run by SUMO) and max-pressure (run by us) |
+| `src/omniflow/runner.py` | The one place that starts SUMO for an experiment |
+| `src/omniflow/metrics/core.py` | Delay, queue, throughput, CO2, health, from SUMO's files |
+| `src/omniflow/metrics/stats.py` | Confidence intervals and paired differences |
+| `src/omniflow/metrics/report.py` | Tables, figure, summary, and the README table |
+
+**The result, in one sentence:** in this overloaded scenario, fixed-time beat
+actuated, and actuated beat max-pressure, on every metric. That is the
+opposite of what you might expect from "smarter" controllers, and section 5
+explains why. Read the numbers in `results/m3_baselines/summary.md`.
+
+### 2. Seven ideas you should be able to explain
+
+**Phase, cycle, split.** A *phase* is a set of movements that get green
+together (for example "Woodland north and south, straight and right"). A
+*cycle* is one round through all phases. The *split* is how the cycle's green
+time is shared between phases.
+
+**Yellow and all-red.** After every green comes a yellow ("stop if you
+safely can") and then an all-red (everyone red, so the last car through can
+clear the intersection). The ITE formulas: yellow = reaction time + speed /
+(2 × comfortable braking); all-red = (intersection width + car length) /
+speed. At 30 mph that is 3.5 s of yellow. No one moves during these seconds:
+every phase change costs them.
+
+**Webster's method.** For each phase, take the busiest lane's demand divided
+by what one lane can discharge on green (1,800 cars per hour): that ratio is
+*y*. Add them up to get *Y*. If *Y* is near 1, the intersection is near
+capacity. Webster's cycle, C = (1.5 L + 5) / (1 − Y), gets long as Y grows;
+each phase gets green in proportion to its *y*.
+
+**Green wave (coordination).** Signals along one road share a cycle length,
+and each starts its main green a little after the previous one, by the
+driving time between them. The delay of a signal's cycle is its *offset*.
+
+**Actuated control.** Detectors in the road tell the signal when cars arrive.
+A green continues while cars keep coming close together and ends at a gap (3
+seconds without a car) or at the maximum green (60 s here).
+
+**Max-pressure.** Every few seconds, give green to the phase with the
+biggest "pressure": cars waiting to go minus cars already on the road they
+would go to. It needs no plan and no training, and it has a mathematical
+guarantee (Varaiya 2013) under idealised assumptions. It is the standard
+"strong simple baseline" for RL papers.
+
+**Confidence interval and paired difference.** Ten seeds give ten values;
+their mean has a 95% confidence interval: mean ± t × standard deviation /
+√10, with t = 2.26 for ten values. To compare two controllers, take the
+difference on each seed first ("on seed 3, A minus B"), then the interval of
+those differences. Busy days are busy for both, so that shared noise cancels.
+A difference counts only if its interval does not include zero.
+
+### 3. Design decisions and why
+
+| Decision | Why | What we gave up |
+|----------|-----|-----------------|
+| One runner for all controllers | Same network, traffic, seed, length and output files, by construction | Controllers must fit one interface |
+| Metrics only from SUMO's files, one module | A controller cannot "grade itself" | Some numbers (like green-time use) need a recorder in the runner |
+| Count vehicles that never entered | Otherwise a controller that blocks the entrances looks good | Delays are lower bounds when many never enter, and we must say so |
+| Same phases, yellow, all-red, min green for all; max green 60 s for adaptive ones | They should differ only in *when* a green ends | Fixed-time greens from Webster can exceed 60 s (see section 5) |
+| ITE formulas for yellow and all-red | Standard, explainable, depend on speed and width | Real DeLand timings may differ; the timing sheets would tell |
+| Webster, not a tuned optimiser | A textbook, formula-only plan: zero tuning effort, like the other two | Not the best possible fixed-time plan |
+| No tuning on the validation seeds yet | All three baselines get the same (zero) effort | They may each do better when tuned; that is for M4, alongside RL |
+| 100 m sensing zones | Every approach is seen the same distance back, like a camera | A queue longer than 100 m looks like 100 m |
+| Ten test seeds, run once for the reported table | Reporting the best-looking days would be reporting luck | One re-run happened after a bug fix; it is disclosed in the summary |
+| README numbers inserted by the script, checked by a test | No hand-typed results; a stale table fails the tests | A little machinery (markers in README.md) |
+
+### 4. The hardest bug: a controller that could not see the main road
+
+The first max-pressure version counted the cars on "the lane" in front of the
+stop line. It did terribly. A diagnostic run on a validation seed (100, not
+a test seed) recorded how green time was used: at the downtown Woodland
+signals, max-pressure gave the main road green only about a fifth of the
+time.
+
+Why? netconvert cuts a road into pieces wherever something changes: a side
+street, a turn pocket, a lane count. The pieces of Woodland that end at the
+corridor signals are short (median about 27 m, so 3 or 4 cars), while the
+side streets' last pieces are long (median about 179 m). So max-pressure
+"saw" 4 cars on Woodland and 20 on a side street, even when the Woodland queue
+was much longer.
+
+That was not a tuning problem; it broke a rule written in DESIGN.md before
+any result existed: every controller must sense traffic *at the same
+distance from the stop line*. The fix is `sensing.py`: a 100 m zone that
+follows the road back through ordinary junctions and stops at the next
+signal. Max-pressure improved, but stayed last. The summary discloses that
+the test seeds were run once before the fix.
+
+The lessons: **measure behaviour, not just scores** (the green-share number
+found the bug, the delay did not), and **separate fixing a bug from tuning
+on the test set** (the fix restored a rule fixed in advance; it was not chosen
+because it improved the numbers).
+
+### 5. The hardest tradeoff: what does a test on an overloaded network show?
+
+The peak scenario carries about 40% more traffic than the simulated network
+can handle (M2, decision D8). In such a jam, most cars do not finish, so
+every delay is a lower bound. The ranking still has an explanation, visible in
+the "How the controllers used green time" table of the summary:
+
+- **Fixed-time** gives each phase green in proportion to its demand, computed
+  from the whole hour. Woodland carries most of the traffic, so Woodland gets
+  most of the green, and Webster's long cycle is *not* capped at 60 s.
+- **Actuated** extends any green while cars keep arriving. In a jam, cars
+  *always* keep arriving, so every phase, even a quiet side street, runs to
+  its 60 s maximum. Woodland's share of green drops.
+- **Max-pressure** refuses, by design, to send cars into a full road. When
+  the Woodland blocks downstream are jammed, it gives green to side streets,
+  whose cars then also have nowhere to go.
+
+So the honest conclusion is narrow: *in heavy overload, a demand-based
+fixed plan with long greens for the main road beats rules that react to
+arrivals*. It says nothing yet about normal peak traffic, where actuated
+control usually wins. That needs the calibrated demand (your video counts)
+and is exactly what M4 and M5 must test before any claim about RL.
+
+### 6. Try it yourself (about 30 minutes)
+
+1. Open `results/m3_baselines/signal_plans.csv`. Pick a signal with a
+   150 s cycle. What is its `flow_ratio_sum`? Why did Webster give up and use
+   the maximum?
+2. Check one yellow time by hand: Woodland's speed limit is in the network
+   (`uv run sumo-gui -n network/deland.net.xml`, then click a road). Compute
+   1 + v / 6.1 (v in m/s) and round up to 0.5 s.
+3. Open `results/m3_baselines/runs.csv` in a spreadsheet. For seed 3,
+   compute "actuated delay minus fixed-time delay". Then find the same pair
+   in `comparisons.csv`: is the mean of your ten differences the number there?
+4. Watch it: `uv run sumo-gui -n network/deland.net.xml -r
+   network/demand/peak.rou.xml -a network/tls/fixed_time.add.xml`, and press
+   play (a program loaded with `-a` becomes the active one). Where does the
+   jam start?
+
+### 7. Five interview questions
+
+**Q1. How do you make sure your controller comparison is fair?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- One runner starts every simulation: same network, traffic file, seeds,
+  length, output files. A controller only decides when greens end.
+- Shared phases, yellow, all-red and minimum green; the same maximum green
+  for the adaptive controllers; the same sensing distance.
+- One metrics module reads SUMO's own files; the measured vehicles are fixed
+  by their *scheduled* departure, identical for every controller (checked in
+  every run).
+- Paired comparisons over ten test seeds, run once.
+
+</details>
+
+**Q2. Why can average delay be misleading in a jammed network, and what did
+you do about it?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- SUMO's trip report leaves out cars that never entered. A controller that
+  blocks the entrances would look better.
+- Delay counts the waiting outside the network too, and cars that never
+  entered stay in the average.
+- Even then, cars stuck at the end only count their delay so far, so the
+  delay is a lower bound. Every table shows the share of unfinished and
+  never-inserted cars next to it, and CO2 has the same caveat.
+
+</details>
+
+**Q3. Explain Webster's formula and its limits.**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- C = (1.5 L + 5) / (1 − Y); greens in proportion to each phase's critical
+  flow ratio y. L is the time lost to yellow and all-red.
+- It assumes random arrivals and an under-saturated intersection: as Y
+  approaches 1 the formula explodes, so it is capped (150 s here).
+- It times one intersection; coordination along a road is a separate step
+  (common cycle and offsets).
+
+</details>
+
+**Q4. Your max-pressure baseline did worst. Is it implemented wrong?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- I checked its behaviour, not just its score: the share of green given to
+  the main road. That found a real bug (it saw too short a distance on
+  Woodland), which was fixed to match a rule set before the experiments.
+- After the fix it is still last, for a reason built into the method: it will
+  not feed a full road, and in this overloaded network the main road's next
+  block is often full.
+- Its guarantees assume a network that can carry the demand; this scenario
+  cannot. In lighter traffic the ranking may change.
+
+</details>
+
+**Q5. What does a 95% confidence interval from ten seeds mean, and why
+pair the comparisons?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- If the experiment were repeated with new random days, intervals built
+  this way would contain the true mean about 95% of the time.
+- t = 2.26 for ten values (more than 1.96, because the spread is estimated).
+- Pairing: each seed is the same "day" for both controllers. Differences per
+  seed remove the day-to-day variation they share, so a real difference shows
+  up with fewer runs.
+- A difference is claimed only if its interval excludes zero.
+
+</details>

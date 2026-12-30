@@ -1,6 +1,6 @@
 # OmniFlow Real — Design Document
 
-**Status:** draft, waiting for approval (milestone M0) · **Last updated:** 2026-11-11
+**Status:** approved by the owner on 2026-11-11; updated at every milestone (latest: M3) · **Last updated:** 2026-12-30
 
 This document is the plan for the whole project. Nothing after M0 gets built
 until you approve it. Sections 1–3 are the big picture, sections 4–10 are the
@@ -201,8 +201,10 @@ Two rules follow from this table:
 - **Evaluation inputs are frozen files in git.** The network and the route
   files used for the final results are committed. The main results table can
   then be reproduced from a fresh clone without redoing the calibration.
-- **Every results table carries its provenance**: git commit, SUMO version,
-  seeds and settings are written next to it (section 11).
+- **Every results table carries its provenance**: SUMO version, seeds,
+  settings and the SHA-256 fingerprints of its input files are written next
+  to it (section 11). (Fingerprints replace the git commit planned here: a
+  committed file cannot name the commit that contains it.)
 
 Proposal: all generated SUMO input files go under `network/` (your structure
 calls it "generated SUMO network files"). Tell me if you would rather have a
@@ -374,10 +376,12 @@ data. Plain sampling (the tool's default) is used.
   between years): Voorhis Ave (2,900 in 2021, 11,000+ since 2022) and two
   small Minnesota Ave stations.
 
-### 5.5 Open decision for M3
+### 5.5 Decision D8 (answered at the start of M3)
 
 The calibrated design-hour scenario is over capacity. The options are in
-`CLAUDE.md` (decision D8, open).
+`CLAUDE.md` (decision D8). The owner chose to start M3 on this scenario,
+clearly labelled as over capacity, while the video turning counts are
+collected.
 
 **Done when (brief):** a one-hour peak scenario runs **[verified]** and a
 calibration table is produced with placeholders clearly marked
@@ -386,7 +390,7 @@ movements still to count listed in the summary.
 
 ---
 
-## 6. Controllers (M3, M4) **[planned]**
+## 6. Controllers (M3, M4) **[baselines built in M3; RL planned]**
 
 ### 6.1 The same rules for everyone
 
@@ -396,11 +400,11 @@ they decide to end a green phase*. Everything else is held equal.
 | Rule | Same for all controllers? |
 |------|---------------------------|
 | Phases (which movements get green together) and their order | yes, taken from the network's signal program |
-| Yellow time | yes, from the approach speed (FDOT table or ITE formula, looked up in M3) |
-| All-red clearance time | yes (see the sumo-rl note in section 6.4) |
-| Minimum green | yes |
-| Maximum green | yes, for actuated and RL |
-| What each controller can sense | stated explicitly per controller, at the same distance from the stop line |
+| Yellow time | yes: ITE formula 1.0 s + v / (2 × 3.05 m/s²), rounded up to 0.5 s, at least 3 s, with v the fastest approach speed limit **[built in M3]** |
+| All-red clearance time | yes: ITE formula (W + 6.1 m) / v, rounded up to 0.5 s, between 1 and 3 s, with W the intersection's size **[built in M3]** |
+| Minimum green | yes: 7 s **[built in M3]** |
+| Maximum green | yes: 60 s, for actuated, max-pressure and RL. Fixed-time greens come from Webster's formula and can be longer (see 6.2) |
+| What each controller can sense | stated per controller: actuated uses SUMO's own detectors, placed automatically near the stop line of each lane; max-pressure counts the vehicles on each whole incoming and outgoing lane |
 | Scenario, seed, simulation length, metric code | yes, enforced by the single runner |
 
 ### 6.2 Fixed-time: a realistic plan
@@ -431,6 +435,31 @@ $$C = \frac{1.5\,L + 5}{1 - Y} \qquad\qquad g_i = (C - L)\,\frac{y_i}{Y}$$
 If you obtain the real signal timing sheets (section 13), the real plan is
 added as one more controller.
 
+**Built in M3** (`omniflow.control.signal_plan`):
+
+- Saturation flow 1,800 vehicles per hour per lane; cycle between 40 and
+  150 s; an intersection with *Y* ≥ 0.9 is treated as over capacity and gets
+  150 s; every phase gets at least the minimum green.
+- A phase's critical flow is that of the busiest lane, counting only the
+  movements that are green in that phase. (Counting the whole lane in every
+  phase made single-lane approaches with a short left-turn arrow look over
+  capacity when they are not.)
+- The green wave covers the downtown Woodland signals from Pennsylvania Ave
+  to Voorhis Ave (inventory numbers 4, 5, 6, 7, 9, 11, 14, 17, 18). Plymouth
+  Ave (#2), the four-phase north gateway, keeps its own cycle. The common
+  cycle is the longest Webster cycle in the chain; offsets follow the travel
+  time at the speed limit in the busier direction of the demand. SUMO's
+  offset delays a signal's whole cycle (test
+  `test_offset_delays_the_whole_cycle`).
+- **Not tuned on the validation seeds.** The plan is a formula applied to the
+  demand file, and actuated and max-pressure use standard settings, so all
+  three baselines get the same (zero) tuning effort. Tuning them on the
+  validation seeds is left for M4, when RL is tuned there too.
+- Cross-check with SUMO's `tlsCycleAdaptation.py`: it does not read
+  `<flow>` elements (on `peak.rou.xml` it writes no programs), and on M2's
+  sampled vehicles it gives shorter cycles, mainly because it assumes 4 s of
+  yellow and no all-red, so it loses less time per phase.
+
 ### 6.3 Actuated
 
 An actuated signal has detectors. Each phase has a minimum and a maximum
@@ -441,6 +470,10 @@ gap-based actuated control, with the same minimum and maximum greens as RL.
 US field controllers follow the NEMA dual-ring standard. SUMO 1.28 has a NEMA
 controller type (**[verified]** in its schema). Using it is a stretch goal,
 mainly worthwhile if real timing sheets are available.
+
+**Built in M3:** SUMO `type="actuated"` programs with the shared phases,
+yellow and all-red; every green between 7 and 60 s; SUMO's default gap of
+3 s; detectors placed by SUMO. No coordination.
 
 ### 6.4 Reinforcement learning
 
@@ -491,6 +524,14 @@ needs no training, has theoretical backing (Varaiya 2013), and is a standard
 strong baseline in the RL traffic-signal literature. RL papers are often
 criticised for weak baselines; this is cheap protection against that. I
 recommend adding it in M3. Your call (section 13).
+
+**Built in M3** (owner's decision D2; `omniflow.control.controllers`): every
+5 s after the minimum green, the phase with the highest pressure (the sum
+over its green movements of vehicles on the incoming lane minus vehicles on
+the outgoing lane) gets green; the current phase is kept on a tie; after the
+maximum green the best other phase must take over. Phases may be skipped
+(acyclic), which is how the method is defined. Every change uses the shared
+yellow and all-red.
 
 ---
 
@@ -588,7 +629,7 @@ was.
 
 ---
 
-## 8. Metrics (M3) **[planned]**
+## 8. Metrics (M3) **[built in M3]**
 
 All metrics are computed from files SUMO writes itself. The attribute names
 below are **[verified]** in SUMO 1.28 output.
@@ -649,10 +690,13 @@ into a signal, averaged over the analysis hour and over all such lanes. It is
 computed from SUMO's lane-data output: total standing time on the lane divided
 by the length of the hour.
 
-**[verified]** in a one-off check on the toy intersection: this agrees
-closely, but not exactly, with counting standing vehicles once per second from
-Python. I have not yet pinned down where the small difference comes from; M3
-investigates it and records it in a test. Either way, one definition (the
+**[verified]** on the toy intersection (test
+`test_lane_data_queue_matches_a_per_second_count`): this agrees within 5%
+with counting standing vehicles once per second from Python. The difference
+comes from timing: SUMO's lane data judges "standing" while a vehicle moves
+during a simulation step, whereas the per-second count looks at the vehicles
+on the lane at the end of the step. A vehicle that stops, starts or leaves the
+lane in a step can be counted by one and not the other. One definition (the
 lane-data one) is used for every controller.
 
 ### 8.4 Throughput
@@ -674,6 +718,11 @@ different, so absolute values are not valid for DeLand. Differences *between
 controllers* on the same traffic are still informative, because stop-and-go
 driving raises emissions under any model.
 
+Found in M3: a vehicle that never entered the network emits nothing in the
+simulation. In an over-capacity scenario CO2 per cohort vehicle is therefore
+a lower bound too, and it flatters a controller that keeps many vehicles
+outside. Read it together with the share of vehicles not inserted.
+
 ### 8.6 Health checks reported with every run
 
 From SUMO's statistics file (**[verified]** attributes): number of
@@ -681,6 +730,14 @@ From SUMO's statistics file (**[verified]** attributes): number of
 puts it further along its route; many teleports mean the run is not
 trustworthy), **collisions** and **emergency braking** events (should be zero;
 a non-zero value points to bad yellow times or a bug in a controller).
+
+### 8.7 How a controller used green time (added in M3)
+
+Recorded by the runner once per second during the analysis hour, to explain
+results rather than rank controllers: **phase changes per signal and hour**
+(each change costs one yellow and one all-red, in which no one moves) and the
+**main-road green share** (the share of the hour in which the Woodland through
+phase is green at the coordinated corridor signals).
 
 ---
 

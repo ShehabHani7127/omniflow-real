@@ -58,6 +58,12 @@ jobs:
       - name: Rebuild the M2 demand and rerun the calibration check
         run: uv run python scripts/m2_build_demand.py
 
+      # M3 quick check: rebuilds the signal programs in network/tls/ and runs
+      # every baseline controller once (one seed). The full experiment (ten
+      # seeds) takes about 25 minutes and is run by hand.
+      - name: M3 baselines, quick check
+        run: uv run python scripts/run_baselines.py --quick
+
       # The rebuilds must reproduce every committed file exactly, on every
       # operating system. (PNG figures are not compared: fonts differ by OS.)
       - name: Check that the rebuilds changed no committed file

@@ -4,11 +4,12 @@ AI traffic signal control for downtown DeLand, Florida: a SUMO digital twin of
 the Woodland Blvd (US 17-92) corridor, with multi-agent reinforcement learning
 compared fairly against fixed-time and actuated signal control.
 
-> **Status: milestones M0 to M2 are complete** (design; road network; traffic
-> demand). The demand is built from FDOT's published counts, but it is **not
-> yet calibrated**: the simulated network cannot carry FDOT's design-hour
-> traffic (see below). Nothing here is a claim about controller performance
-> yet; that comes with milestones M3 to M7.
+> **Status: milestones M0 to M3 are complete** (design; road network; traffic
+> demand; baseline controllers and metrics). The demand is built from FDOT's
+> published counts, but it is **not yet calibrated**: the simulated network
+> cannot carry FDOT's design-hour traffic (see below). The baseline results
+> therefore describe a heavily overloaded network, not normal peak traffic.
+> Reinforcement learning comes in milestone M4.
 
 ## What this project will do
 
@@ -71,6 +72,38 @@ jams, and what to collect next are in
 counts from video go into `data/counts/turning_movements.csv`
 (instructions: [`data/counts/README.md`](data/counts/README.md)).
 
+## Baseline controllers (M3)
+
+Three standard signal controllers run on the same scenario, the same seeds and
+the same simulation length, through one runner, and are measured by one
+metrics module:
+
+- **fixed-time**: Webster's cycle and green splits from the demand, with a
+  green wave on downtown Woodland Blvd;
+- **actuated**: the same phases, each green between 7 and 60 s, extended while
+  vehicles keep arriving;
+- **max-pressure**: green for the phase with the most vehicles waiting and the
+  most space ahead.
+
+```bash
+uv run python scripts/run_baselines.py
+```
+
+<!-- begin:m3-results -->
+| Controller | Delay per vehicle (s) | Queue per signal lane (veh) | Throughput (veh/h) | CO2 per vehicle (g) | Not finished or never entered |
+|---|---|---|---|---|---|
+| fixed-time | 1,474 ± 54 | 4.37 ± 0.17 | 3,220 ± 144 | 1,965 ± 50 | 59% |
+| actuated | 1,826 ± 68 | 5.18 ± 0.30 | 2,476 ± 182 | 2,136 ± 51 | 70% |
+| max-pressure | 2,011 ± 82 | 5.93 ± 0.25 | 1,882 ± 173 | 2,284 ± 44 | 78% |
+
+Mean ± 95% confidence interval over 10 test seeds. Source: `results/m3_baselines/summary.csv`, written by `scripts/run_baselines.py`.
+<!-- end:m3-results -->
+
+**Read with care:** the peak scenario is over capacity (see M2 above), so most
+vehicles never finish and these delays are lower bounds. The explanation of
+the ranking, the paired comparisons and the health of every run are in
+[`results/m3_baselines/summary.md`](results/m3_baselines/summary.md).
+
 ## Quickstart
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a
@@ -122,7 +155,7 @@ Silicon (macOS 15 or newer). There is no package for Intel Macs.
 | M0 | Design, environment, linting, tests, first simulation | done |
 | M1 | Digital twin network from OpenStreetMap | done |
 | M2 | Traffic demand and calibration against counts | done (calibration target not met yet) |
-| M3 | Baselines (fixed-time, actuated) and metrics | not started |
+| M3 | Baselines (fixed-time, actuated, max-pressure) and metrics | done (on the over-capacity scenario) |
 | M4 | Multi-agent reinforcement learning | not started |
 | M5 | Stress tests | not started |
 | M6 | Vehicle counting from video | not started |
