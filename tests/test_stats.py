@@ -29,3 +29,14 @@ def test_errors():
         mean_ci([1.0])
     with pytest.raises(ValueError):
         paired_difference_ci([1, 2], [1, 2, 3])
+
+
+def test_mean_is_the_same_on_every_python_version():
+    """Plain sum() gives 0.9999999999999999 for ten 0.1s on Python 3.11 but 1.0 on 3.12+.
+
+    mean_ci must not depend on that, or a mean on a rounding tie (such as
+    2031.255) rounds differently on different Pythons and CI's byte-for-byte
+    checks fail. math.fsum adds exactly and gives 1.0 everywhere.
+    """
+    assert mean_ci([0.1] * 10).mean == 0.1
+    assert mean_ci([0.1] * 10 + [0.3] * 10).mean == 0.2

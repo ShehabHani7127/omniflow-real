@@ -54,8 +54,12 @@ def mean_ci(values: list[float], confidence: float = 0.95) -> MeanCI:
     n = len(values)
     if n < 2:
         raise ValueError("A confidence interval needs at least two values")
-    mean = sum(values) / n
-    sd = math.sqrt(sum((v - mean) ** 2 for v in values) / (n - 1))
+    # math.fsum adds exactly (then rounds once), so the result is the same on every
+    # Python version. Plain sum() changed in Python 3.12 (compensated summation),
+    # and a mean that sits on a rounding tie, such as 2031.255, then rounded
+    # differently on 3.11 and 3.12.
+    mean = math.fsum(values) / n
+    sd = math.sqrt(math.fsum((v - mean) ** 2 for v in values) / (n - 1))
     half = stats.t.ppf((1 + confidence) / 2, n - 1) * sd / math.sqrt(n)
     return MeanCI(mean=mean, low=mean - half, high=mean + half, n=n)
 

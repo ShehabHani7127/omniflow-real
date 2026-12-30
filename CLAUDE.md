@@ -582,3 +582,9 @@ Found by web search on 2026-11-11; the pages could not be opened directly.
 - The report's narrative once said emergency vehicles "spend most of their
   delay waiting to enter"; the table said otherwise (actuated: 1,008 s of
   2,501 s). Check every sentence against a computed number, not memory.
+- **Python 3.12 changed `sum()` of floats** (compensated summation): ten 0.1s
+  sum to 1.0 on 3.12+ but 0.9999999999999999 on 3.11. Means of 10 seeds with
+  2-decimal values often sit on a rounding tie (2031.255), so the M7 export
+  differed on CI's Python 3.11 job. `metrics.stats.mean_ci` uses `math.fsum`
+  (exact) since then; never use plain `sum()` for numbers that get rounded
+  and compared byte for byte.

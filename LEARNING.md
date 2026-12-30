@@ -1905,6 +1905,20 @@ run 2, and 29 of 60 fixed-time trips finish). Two other phrases ("only
 run 0 improved", "far more often") became computed statements with a stated
 threshold. The lesson: a plausible sentence is not a checked sentence.
 
+The hardest *bug* came after the first push: CI passed on Python 3.12 (Linux,
+Windows) but failed on Python 3.11. The export differed in five numbers, each
+by one unit in the last decimal (2031.25 against 2031.26). The cause was
+Python itself. Since version 3.12, `sum()` adds floating-point numbers with a
+more careful method, so `sum([0.1] * 10)` is `1.0` on 3.12 but
+`0.9999999999999999` on 3.11. A mean of ten seeds, each with two decimals,
+often lands exactly on a rounding tie (2031.255), and a difference in the
+very last bit decides which way it rounds. The fix was one line in the shared
+statistics module: `math.fsum`, which adds exactly and rounds once, so every
+Python version gets the same answer. The earlier milestones' tables did not
+change (they keep six decimals, far from any tie), and a test now guards it.
+Lesson: "reproducible" includes the language version; CI testing two Python
+versions is what caught it.
+
 Two smaller traps: GitHub's Windows runners use PowerShell, which only checks
 the *last* command of a step, so a failure in the first of two commands could
 pass unseen (each command now has its own step). And the report first
