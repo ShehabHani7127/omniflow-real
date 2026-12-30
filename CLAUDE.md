@@ -423,7 +423,9 @@ tests/         pytest; conftest.py provides toy_scenario, tiny_osm_file (a hand-
     import modules that need the RL extra (`rl/train.py` imports SB3): RL
     settings come from `results/models/m4/run0/settings.json`. Scenario
     descriptions live in `omniflow.stress.report.SCENARIO_INFOS` (shared by
-    the M5 report and the export).
+    the M5 report and the export). In CI the M7 steps run BEFORE the rebuilds:
+    the report prints the network's SHA-256, and macOS's M1 rebuild changes
+    one "-0.00" in the checkout (first macOS run of M7 failed on exactly that).
 
 ## Conventions
 
