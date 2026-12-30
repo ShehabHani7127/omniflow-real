@@ -1,6 +1,6 @@
 # OmniFlow Real — Design Document
 
-**Status:** approved by the owner on 2026-11-11; updated at every milestone (latest: M3) · **Last updated:** 2026-12-30
+**Status:** approved by the owner on 2026-11-11; updated at every milestone (latest: M4) · **Last updated:** 2026-12-30
 
 This document is the plan for the whole project. Nothing after M0 gets built
 until you approve it. Sections 1–3 are the big picture, sections 4–10 are the
@@ -665,6 +665,15 @@ was.
 | PPO | n_steps 256 per agent, batch 1,024, 10 epochs, learning rate 3e-4, gamma 0.99, GAE lambda 0.95, clip 0.2, entropy 0.01, value coefficient 0.5, gradient clip 0.5, two layers of 64 |
 | Hyperparameter settings tried | 1 |
 | Checkpoints | at 25, 50, 75 and 100% of the budget; the validation seeds choose one per run |
+
+**Result (M4)** (`results/m4_rl/summary.md`, generated): on the test seeds
+fixed-time stays best on every metric. The best training run beats actuated
+and max-pressure on delay (paired, confidence intervals exclude zero); the
+second ties actuated; the third converged to "switch as soon as allowed" and
+ties max-pressure. All adaptive controllers give the main road much less
+green than fixed-time; RL changes phase most often. The summary lists the
+explanations, separating evidence from untested hypotheses (the 100 m
+sensing horizon in overload; a reward blind to vehicles beyond the zones).
 
 ---
 

@@ -55,17 +55,43 @@ from omniflow.paths import (
 from omniflow.rl.evaluation import (
     Checkpoint,
     find_checkpoints,
+    identical_behaviour,
     plot_learning_curves,
     policy_factory,
     render_rl_summary,
     select_checkpoints,
+    training_progress,
     write_selection_csv,
 )
 from omniflow.runner import Job, Scenario, run_jobs
 from omniflow.sumo_tools import sumo_version
 
 MODELS_DIR = RESULTS_DIR / "models" / "m4"
+NOTES = (
+    "**Fixed-time is still the best controller here, on every metric.** All the adaptive "
+    "controllers (actuated, max-pressure, RL) give the main road less green than fixed-time "
+    "(green-time table). Fixed-time's plan is computed from the scenario's own hourly demand "
+    "(Webster) and its greens are not capped at 60 s (DESIGN.md 6.1). The adaptive "
+    "controllers only see 100 m of each approach. Likely reason, not yet tested: in this "
+    "overload the zones on busy and quiet approaches are both full, so they look alike, and "
+    "the green is split more evenly than the demand.",
+    "**RL changes phase far more often than any baseline** (green-time table). Every change "
+    "costs a yellow and an all-red interval in which no one moves. The reward counts halted "
+    "vehicles inside the 100 m zones only, so it cannot see the queue beyond them or the "
+    "vehicles still waiting to enter the network.",
+    "**The three training runs differ a lot**, and that spread is part of the result: one "
+    'run of RL proves little. Run 2 settled on "switch as soon as the minimum green ends" '
+    "(its chosen checkpoint gives exactly the same simulations as run 0's first checkpoint; "
+    "see above), a local optimum of training that PPO did not escape.",
+    "**This RL is untuned on purpose:** one hyperparameter setting and a budget fixed before "
+    "training, like the baselines' zero tuning. Run 0's training return was still improving "
+    "at the end (training table). Not tried, and each would count as a new setting chosen on "
+    "the validation seeds: a larger budget, a reward that includes neighbouring signals, "
+    "training only at full demand, a longer sensing range for all adaptive controllers.",
+)
 OUT_DIR = RESULTS_DIR / "m4_rl"
+#: How the README table names its source file and script.
+README_SOURCE = ("results/m4_rl/summary.csv", "scripts/m4_evaluate_rl.py")
 PEAK = Scenario("peak", DELAND_NET, DEMAND_DIR / "peak.rou.xml", SIM_END_S)
 
 
@@ -172,6 +198,10 @@ def main() -> int:
         runs=all_runs, controllers=controllers, table=table, comparison_rows=rows,
         selection=selection, seeds=TEST_SEEDS, validation_seeds=VALIDATION_SEEDS,
         settings=settings,
+        notes=NOTES,
+        same_behaviour=identical_behaviour(validation_runs, [c.name for c in checkpoints]),
+        progress={run: training_progress(MODELS_DIR / f"run{run}" / "episodes.csv")
+                  for run in sorted(selection)},
         inputs={
             "network/deland.net.xml": DELAND_NET,
             "network/demand/peak.rou.xml": PEAK.routes_file,
@@ -181,11 +211,7 @@ def main() -> int:
     )  # fmt: skip
     (OUT_DIR / "summary.md").write_text(summary, encoding="utf-8", newline="\n")
     readme = REPO_ROOT / "README.md"
-    block = (
-        results_table_markdown(OUT_DIR / "summary.csv")
-        .replace("results/m3_baselines/summary.csv", "results/m4_rl/summary.csv")
-        .replace("scripts/run_baselines.py", "scripts/m4_evaluate_rl.py")
-    )
+    block = results_table_markdown(OUT_DIR / "summary.csv", *README_SOURCE)
     text = replace_block(readme.read_text(encoding="utf-8"), "m4-results", block)
     readme.write_text(text, encoding="utf-8", newline="\n")
     print(f"  Reports       : {OUT_DIR.relative_to(REPO_ROOT).as_posix()}/ and README.md")

@@ -1,0 +1,37 @@
+a,b,metric,mean_a_minus_b,ci95_low,ci95_high,verdict
+rl-run0,fixed-time,mean_delay_s,274.233,193.323,355.143,fixed-time better
+rl-run0,fixed-time,mean_queue_veh,0.323,-0.024,0.67,no clear difference
+rl-run0,fixed-time,throughput_veh_h,-478.6,-662.577,-294.623,fixed-time better
+rl-run0,fixed-time,co2_g_per_veh,59.217,-1.421,119.855,no clear difference
+rl-run0,actuated,mean_delay_s,-77.683,-142.672,-12.694,rl-run0 better
+rl-run0,actuated,mean_queue_veh,-0.478,-0.696,-0.26,rl-run0 better
+rl-run0,actuated,throughput_veh_h,265.7,77.532,453.868,rl-run0 better
+rl-run0,actuated,co2_g_per_veh,-111.562,-159.562,-63.562,rl-run0 better
+rl-run0,max-pressure,mean_delay_s,-263.063,-359.302,-166.824,rl-run0 better
+rl-run0,max-pressure,mean_queue_veh,-1.234,-1.593,-0.875,rl-run0 better
+rl-run0,max-pressure,throughput_veh_h,859.8,643.323,1076.277,rl-run0 better
+rl-run0,max-pressure,co2_g_per_veh,-259.84,-315.198,-204.482,rl-run0 better
+rl-run1,fixed-time,mean_delay_s,345.56,265.91,425.21,fixed-time better
+rl-run1,fixed-time,mean_queue_veh,0.604,0.283,0.924,fixed-time better
+rl-run1,fixed-time,throughput_veh_h,-671.2,-853.154,-489.246,fixed-time better
+rl-run1,fixed-time,co2_g_per_veh,108.152,45.614,170.69,fixed-time better
+rl-run1,actuated,mean_delay_s,-6.356,-81.538,68.826,no clear difference
+rl-run1,actuated,mean_queue_veh,-0.197,-0.465,0.07,no clear difference
+rl-run1,actuated,throughput_veh_h,73.1,-115.18,261.38,no clear difference
+rl-run1,actuated,co2_g_per_veh,-62.627,-108.428,-16.826,rl-run1 better
+rl-run1,max-pressure,mean_delay_s,-191.736,-304.072,-79.4,rl-run1 better
+rl-run1,max-pressure,mean_queue_veh,-0.953,-1.348,-0.558,rl-run1 better
+rl-run1,max-pressure,throughput_veh_h,667.2,423.921,910.479,rl-run1 better
+rl-run1,max-pressure,co2_g_per_veh,-210.905,-280.962,-140.848,rl-run1 better
+rl-run2,fixed-time,mean_delay_s,537.156,480.637,593.675,fixed-time better
+rl-run2,fixed-time,mean_queue_veh,1.255,0.993,1.517,fixed-time better
+rl-run2,fixed-time,throughput_veh_h,-1187.8,-1340.383,-1035.217,fixed-time better
+rl-run2,fixed-time,co2_g_per_veh,185.986,132.897,239.075,fixed-time better
+rl-run2,actuated,mean_delay_s,185.24,115.245,255.235,actuated better
+rl-run2,actuated,mean_queue_veh,0.454,0.201,0.707,actuated better
+rl-run2,actuated,throughput_veh_h,-443.5,-662.705,-224.295,actuated better
+rl-run2,actuated,co2_g_per_veh,15.207,-34.9,65.314,no clear difference
+rl-run2,max-pressure,mean_delay_s,-0.14,-65.519,65.239,no clear difference
+rl-run2,max-pressure,mean_queue_veh,-0.302,-0.554,-0.049,rl-run2 better
+rl-run2,max-pressure,throughput_veh_h,150.6,-4.857,306.057,no clear difference
+rl-run2,max-pressure,co2_g_per_veh,-133.071,-170.825,-95.317,rl-run2 better

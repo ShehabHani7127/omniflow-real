@@ -1,0 +1,28 @@
+{
+  "run": 1,
+  "budget_agent_steps": 1000000,
+  "simulations_in_parallel": 4,
+  "first_training_seed": 11000,
+  "demand_scale_range": [
+    0.6,
+    1.0
+  ],
+  "episode_seconds": 5400,
+  "ppo": {
+    "n_steps": 256,
+    "batch_size": 1024,
+    "n_epochs": 10,
+    "learning_rate": 0.0003,
+    "gamma": 0.99,
+    "gae_lambda": 0.95,
+    "clip_range": 0.2,
+    "ent_coef": 0.01,
+    "vf_coef": 0.5,
+    "max_grad_norm": 0.5,
+    "net_arch": [
+      64,
+      64
+    ]
+  },
+  "hyperparameter_settings_tried": 1
+}

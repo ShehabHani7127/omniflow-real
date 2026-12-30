@@ -45,12 +45,12 @@ interviews and graduate school applications. Therefore:
 | M1 Network from OpenStreetMap | **Done, approved 2026-12-30** (owner: "continue") | 19 signals; network rebuilt in M2 without right-before-left junctions |
 | M2 Demand and calibration | **Done, approved 2026-12-30** (owner: "Start M3 now"). Calibration target NOT met | `scripts/m2_build_demand.py`; FDOT AADT downloaded |
 | M3 Baselines and metrics | **Done** (on the over-capacity peak scenario, D8) | `scripts/run_baselines.py`; fixed-time, actuated, max-pressure; 10 test seeds |
-| M4 Multi-agent RL | Not started | |
+| M4 Multi-agent RL | **Done** (same over-capacity scenario) | `scripts/m4_train_rl.py`, `scripts/m4_evaluate_rl.py`; 3 PPO runs; fixed-time still best; best RL run beats actuated and max-pressure |
 | M5 Stress tests | Not started | |
 | M6 Vision counting | Not started | Needs the owner's videos |
 | M7 Report, dashboard export, polish | Not started | Needs a sample of the dashboard's JSON |
 
-**Next action:** M4 (multi-agent RL). On 2026-12-30 the owner said, in
+**Next action:** M5 (stress tests). On 2026-12-30 the owner said, in
 Arabic, "keep going, don't ask my permission, and if the usage limit stops you,
 continue on your own when it comes back". So continue milestone by milestone
 without waiting for approval, but still do every end-of-milestone step (tests,
@@ -89,6 +89,17 @@ the smoke test printed the same vehicle counts and mean queues on all three
 operating systems. Check the run with the GitHub tools after every push and
 keep it green.
 
+**Open CI problem (found in M4): the network rebuild differs on macOS.** From
+M1 to M3 every macOS job was cancelled for lack of runners, so the "same
+network on every OS" check never ran there. The first macOS job that ran to
+the end (commit 39464f6) failed `test_rebuilding_from_the_snapshot_reproduces_
+the_committed_network`: macOS's netconvert writes a network that differs from
+the committed one (built on Linux; Windows rebuilds it byte-identically). The
+test now prints the first differing lines; the next macOS job that gets a
+runner will show them. Until then: results are verified on Linux and Windows
+(the owner's laptop) only. Likely cause: floating-point or PROJ differences in
+the macOS SUMO wheel. A fix may be to compare with a tolerance on coordinates.
+
 ### Owner's decisions on DESIGN.md (approved 2026-11-11)
 
 - D1 Modelled hour: a normal weekday afternoon peak, about 4:30-5:30 pm, on a
@@ -118,6 +129,11 @@ uv run python scripts/run_baselines.py     # M3: plans + 3 baselines x 10 test s
 uv run python scripts/run_baselines.py --quick  # M3: one seed, no reports (CI, ~3 min)
 uv run sumo-gui -n network/deland.net.xml  # look at the network
 uv sync --extra rl                         # add RL dependencies (M4+)
+uv run --extra rl pytest                   # ALWAYS pass --extra rl once it is installed:
+                                           # plain `uv run` re-syncs and REMOVES PyTorch
+uv run --extra rl python scripts/m4_train_rl.py --run 0   # M4: one training run (~28 min)
+uv run --extra rl python scripts/m4_evaluate_rl.py        # M4: validation choice + test (~70 min)
+uv run --extra rl python scripts/m4_evaluate_rl.py --report-only  # rebuild M4 reports from CSVs
 uv sync --extra vision                     # add vision dependencies (M6)
 ```
 
@@ -155,6 +171,9 @@ src/omniflow/  network/ demand/ control/ rl/ vision/ metrics/ export/  (one stag
                               (ProgramController, MaxPressureController), baselines.py
                metrics/       core.py (RunMetrics from SUMO files), stats.py (t CIs, paired),
                               report.py (CSV, figure, summary.md, README block)
+               rl/            core.py (SignalAgents: obs/actions/reward, numpy only),
+                              controller.py (PolicyController for the runner), env.py
+                              (SignalVecEnv, SB3), train.py (PPO, budget), evaluation.py
                demand/        fdot.py (FTO download/read), locations.py (match counts),
                               counts.py (turning CSV rules), routes.py (randomTrips,
                               routeSampler, flows), simulate.py (runs, passages, teleports),
@@ -281,6 +300,18 @@ tests/         pytest; conftest.py provides toy_scenario, tiny_osm_file (a hand-
     `<!-- begin:m3-results -->` markers by the script; a test fails if the
     README block drifts. Results summaries carry SHA-256 fingerprints of their
     inputs (a committed file cannot name its own commit).
+30. **RL (M4)**: own SB3 VecEnv, one slot per agent (19 signals x 4 sims =
+    76), one SUMO process per simulation, time-limit truncation with
+    terminal_observation. sumo-rl NOT used (removed from the extra). Shared
+    `SignalSwitcher` for max-pressure and RL. Action keep/switch every 5 s,
+    cyclic; obs 11 numbers in 100 m zones; reward = -halted in merged incoming
+    zones per second / 1000. Budget 1,000,000 agent-steps per run, 3 runs
+    (seeds 1000 + 10000 r), demand `--scale` U(0.6, 1.0) per training
+    episode, checkpoints at 25/50/75/100%, chosen on validation seeds by mean
+    delay, test seeds once. One hyperparameter setting. Baseline test numbers
+    are reused from results/m3_baselines/runs.csv (cohorts checked equal).
+31. **Long jobs** (training) run detached with `setsid nohup` from a script in
+    the scratchpad: background tasks are stopped after 2 hours.
 
 ## Conventions
 

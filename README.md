@@ -4,12 +4,12 @@ AI traffic signal control for downtown DeLand, Florida: a SUMO digital twin of
 the Woodland Blvd (US 17-92) corridor, with multi-agent reinforcement learning
 compared fairly against fixed-time and actuated signal control.
 
-> **Status: milestones M0 to M3 are complete** (design; road network; traffic
-> demand; baseline controllers and metrics). The demand is built from FDOT's
-> published counts, but it is **not yet calibrated**: the simulated network
-> cannot carry FDOT's design-hour traffic (see below). The baseline results
-> therefore describe a heavily overloaded network, not normal peak traffic.
-> Reinforcement learning comes in milestone M4.
+> **Status: milestones M0 to M4 are complete** (design; road network; traffic
+> demand; baseline controllers and metrics; multi-agent reinforcement
+> learning). The demand is built from FDOT's published counts, but it is
+> **not yet calibrated**: the simulated network cannot carry FDOT's
+> design-hour traffic (see below). All results therefore describe a heavily
+> overloaded network, not normal peak traffic. Stress tests come in M5.
 
 ## What this project will do
 
@@ -120,6 +120,16 @@ uv run --extra rl python scripts/m4_evaluate_rl.py
 ```
 
 <!-- begin:m4-results -->
+| Controller | Delay per vehicle (s) | Queue per signal lane (veh) | Throughput (veh/h) | CO2 per vehicle (g) | Not finished or never entered |
+|---|---|---|---|---|---|
+| fixed-time | 1,474 ± 54 | 4.37 ± 0.17 | 3,220 ± 144 | 1,965 ± 50 | 59% |
+| actuated | 1,826 ± 68 | 5.18 ± 0.30 | 2,476 ± 182 | 2,136 ± 51 | 70% |
+| max-pressure | 2,011 ± 82 | 5.93 ± 0.25 | 1,882 ± 173 | 2,284 ± 44 | 78% |
+| rl-run0 | 1,748 ± 60 | 4.70 ± 0.23 | 2,742 ± 143 | 2,024 ± 47 | 68% |
+| rl-run1 | 1,819 ± 46 | 4.98 ± 0.21 | 2,549 ± 118 | 2,073 ± 40 | 71% |
+| rl-run2 | 2,011 ± 23 | 5.63 ± 0.13 | 2,032 ± 68 | 2,151 ± 25 | 77% |
+
+Mean ± 95% confidence interval over 10 test seeds. Source: `results/m4_rl/summary.csv`, written by `scripts/m4_evaluate_rl.py`.
 <!-- end:m4-results -->
 
 **Read with care:** the same over-capacity scenario as M3. Learning curves,
@@ -178,7 +188,7 @@ Silicon (macOS 15 or newer). There is no package for Intel Macs.
 | M1 | Digital twin network from OpenStreetMap | done |
 | M2 | Traffic demand and calibration against counts | done (calibration target not met yet) |
 | M3 | Baselines (fixed-time, actuated, max-pressure) and metrics | done (on the over-capacity scenario) |
-| M4 | Multi-agent reinforcement learning | not started |
+| M4 | Multi-agent reinforcement learning | done |
 | M5 | Stress tests | not started |
 | M6 | Vehicle counting from video | not started |
 | M7 | Report, dashboard export, polish | not started |

@@ -174,7 +174,8 @@ def plot_results(
                 ax.spines[side].set_color(AXIS)
         fig.suptitle(title, x=0.01, ha="left", fontsize=11.5, fontweight="bold",
                      color=INK_PRIMARY)  # fmt: skip
-        fig.tight_layout(rect=(0, 0, 1, 0.93))
+        fig.tight_layout(rect=(0, 0, 1, 0.95))
+        fig.subplots_adjust(top=0.80)
         png.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(png, dpi=200, facecolor=SURFACE)
         plt.close(fig)
@@ -316,8 +317,18 @@ README_COLUMNS = (
 )
 
 
-def results_table_markdown(summary_csv: Path) -> str:
-    """The README results table, built only from a ``summary.csv`` file."""
+def results_table_markdown(
+    summary_csv: Path,
+    source: str = "results/m3_baselines/summary.csv",
+    script: str = "scripts/run_baselines.py",
+) -> str:
+    """The README results table, built only from a ``summary.csv`` file.
+
+    Args:
+        summary_csv: The summary file to read.
+        source: How the table names that file (repository-relative).
+        script: The script that writes the file.
+    """
     with summary_csv.open(encoding="utf-8", newline="") as handle:
         rows = list(csv.DictReader(handle))
     controllers = list(dict.fromkeys(r["controller"] for r in rows))
@@ -341,7 +352,7 @@ def results_table_markdown(summary_csv: Path) -> str:
         ),
         "",
         f"Mean ± 95% confidence interval over {', '.join(sorted(seeds))} test seeds. Source: "
-        "`results/m3_baselines/summary.csv`, written by `scripts/run_baselines.py`.",
+        f"`{source}`, written by `{script}`.",
     ]
     return "\n".join(lines)
 

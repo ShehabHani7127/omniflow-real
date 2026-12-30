@@ -26,6 +26,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+import numpy as np
 
 from omniflow.metrics.core import RunMetrics
 from omniflow.metrics.report import (
@@ -96,6 +97,23 @@ def select_checkpoints(
     return best
 
 
+def identical_behaviour(runs: list[RunMetrics], names: list[str]) -> list[list[str]]:
+    """Groups of controllers whose results are identical on every seed.
+
+    Two policies that choose the same action in every state the simulation
+    reaches produce exactly the same simulation, so equal results on every
+    seed (to the last stored digit) show they behave the same in practice,
+    even if their networks differ.
+    """
+    groups: dict[tuple, list[str]] = {}
+    for name in names:
+        rows = sorted((r for r in runs if r.controller == name), key=lambda r: r.seed)
+        key = tuple((r.seed, r.cohort, r.finished, r.mean_delay_s, r.throughput_veh_h)
+                    for r in rows)  # fmt: skip
+        groups.setdefault(key, []).append(name)
+    return [group for group in groups.values() if len(group) > 1]
+
+
 def write_selection_csv(
     selection: dict[int, tuple[Checkpoint, float]], csv_file: Path, root: Path
 ) -> None:
@@ -110,6 +128,29 @@ def write_selection_csv(
                              round(delay, 2)])  # fmt: skip
 
 
+#: Demand scale at which training returns are compared (middle of 0.6-1.0).
+REFERENCE_SCALE = 0.8
+
+
+def training_progress(episodes_csv: Path, parts: int = 4) -> list[float]:
+    """Mean episode return in each quarter of training, adjusted to one demand scale.
+
+    Every training episode has its own random demand scale, and heavier
+    traffic means a more negative return, so raw returns are noisy. Within
+    each quarter of training, a straight line is fitted to return against
+    scale and read at REFERENCE_SCALE. Higher (less negative) is better.
+    """
+    with episodes_csv.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    progress = []
+    for chunk in np.array_split(np.arange(len(rows)), parts):
+        scale = np.array([float(rows[i]["scale"]) for i in chunk])
+        returns = np.array([float(rows[i]["mean_return"]) for i in chunk])
+        slope, intercept = np.polyfit(scale, returns, 1)
+        progress.append(float(slope * REFERENCE_SCALE + intercept))
+    return progress
+
+
 def plot_learning_curves(
     validation_runs: list[RunMetrics],
     checkpoints: list[Checkpoint],
@@ -118,6 +159,7 @@ def plot_learning_curves(
 ) -> None:
     """Mean validation delay of every checkpoint against training, baselines as lines."""
     markers = ("o", "s", "^", "D")
+    dashes = ("-", "--", ":", "-.")
     with plt.style.context("default"), matplotlib.rc_context({"font.family": "DejaVu Sans"}):
         fig, ax = plt.subplots(figsize=(8.5, 4.6), facecolor=SURFACE)
         ax.set_facecolor(SURFACE)
@@ -125,27 +167,33 @@ def plot_learning_curves(
         right = max(c.steps for c in checkpoints)
         for baseline in baselines:
             level = mean_delay(validation_runs, baseline)
-            ax.axhline(level, color=controller_colour(baseline), linewidth=2, zorder=1)
-            ax.text(right * 1.02, level, baseline, va="center", fontsize=9, color=INK_PRIMARY)
+            ax.hlines(level, 0, right * 1.02, color=controller_colour(baseline), linewidth=2,
+                      zorder=1)  # fmt: skip
+            ax.text(right * 1.04, level, baseline, va="center", fontsize=9, color=INK_PRIMARY)
         for k, run in enumerate(runs):
             points = [c for c in checkpoints if c.run == run]
             xs = [c.steps for c in points]
             ys = [mean_delay(validation_runs, c.name) for c in points]
             ax.plot(xs, ys, color=controller_colour("rl"), linewidth=2, zorder=3,
-                    marker=markers[k % len(markers)], markersize=8,
+                    linestyle=dashes[k % len(dashes)], marker=markers[k % len(markers)],
+                    markersize=8,
                     markeredgecolor=SURFACE, markeredgewidth=2, label=f"RL run {run}")  # fmt: skip
         ax.set_xlabel("Training (agent-steps)", color=INK_SECONDARY, fontsize=9.5)
         ax.set_ylabel("Mean delay on validation seeds (s)", color=INK_SECONDARY, fontsize=9.5)
-        ax.set_xlim(0, right * 1.18)
+        ax.set_xlim(0, right * 1.22)
         ax.tick_params(colors=INK_SECONDARY, labelsize=8.5)
+        ax.set_xticks([x * right / 4 for x in range(5)])
         ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
         for side in ("top", "right"):
             ax.spines[side].set_visible(False)
         for side in ("left", "bottom"):
             ax.spines[side].set_color(AXIS)
-        ax.legend(frameon=False, fontsize=9, loc="upper right", bbox_to_anchor=(0.84, 1.0))
+        # The legend sits in a row above the plot, where it cannot cover data.
+        ax.legend(frameon=False, fontsize=9, loc="lower left", bbox_to_anchor=(0, 1.0),
+                  ncol=len(runs), handlelength=3)  # fmt: skip
         ax.set_title("RL checkpoints against the baselines, validation seeds (lower is better)",
-                     loc="left", fontsize=11, fontweight="bold", color=INK_PRIMARY)  # fmt: skip
+                     loc="left", fontsize=11, fontweight="bold", color=INK_PRIMARY,
+                     pad=26)  # fmt: skip
         fig.tight_layout()
         png.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(png, dpi=200, facecolor=SURFACE)
@@ -162,6 +210,9 @@ def render_rl_summary(
     seeds: tuple[int, ...],
     validation_seeds: tuple[int, ...],
     settings: dict,
+    progress: dict[int, list[float]],
+    same_behaviour: list[list[str]],
+    notes: tuple[str, ...] = (),
     inputs: dict[str, Path],
     sumo_version: str,
     root: Path,
@@ -208,6 +259,20 @@ def render_rl_summary(
         f"* SUMO {sumo_version}. Input fingerprints (SHA-256, first 16 characters):",
         *(f"  * `{name}`: `{fingerprint(path)}`" for name, path in inputs.items()),
         "",
+        "## Training",
+        "",
+        "Mean episode return (higher is better) in each quarter of training, adjusted to "
+        f"demand scale {REFERENCE_SCALE} by a straight-line fit of return against scale "
+        "within the quarter (episodes have random demand scales). From each run's "
+        "`episodes.csv`.",
+        "",
+        "| Run | 1st quarter | 2nd | 3rd | 4th |",
+        "|-----|-------------|-----|-----|-----|",
+        *(
+            f"| {run} | " + " | ".join(f"{v:,.1f}" for v in progress[run]) + " |"
+            for run in sorted(progress)
+        ),
+        "",
         "## Chosen checkpoints",
         "",
         "| Run | Agent-steps | Mean validation delay (s) |",
@@ -219,6 +284,17 @@ def render_rl_summary(
         "",
         "![Learning curves](learning_curves.png)",
         "",
+        *(
+            [
+                "Checkpoints with identical results on every validation seed (they choose the "
+                "same action in every state the simulations reach):",
+                "",
+                *(f"* {', '.join(group)}" for group in same_behaviour),
+                "",
+            ]
+            if same_behaviour
+            else []
+        ),
         "## Results on the test seeds (mean ± 95% confidence interval)",
         "",
         "| Controller | Delay per vehicle (s) | Queue per signal lane (veh) | Throughput (veh/h) "
@@ -252,6 +328,16 @@ def render_rl_summary(
             for a, b, _, _, _, ci, verdict in verdicts
         ),
         "",
+        *(
+            [
+                "## How to read these results",
+                "",
+                *(f"{k}. {note}" for k, note in enumerate(notes, start=1)),
+                "",
+            ]
+            if notes
+            else []
+        ),
         "Every metric's comparison: `comparisons.csv`. Per-seed values: `runs.csv` (RL) and "
         "`results/m3_baselines/runs.csv` (baselines). Validation runs: `validation_runs.csv`. "
         f"Training logs and settings: `{(root / 'results/models/m4').relative_to(root).as_posix()}"

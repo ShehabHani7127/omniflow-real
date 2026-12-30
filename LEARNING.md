@@ -1034,3 +1034,264 @@ pair the comparisons?**
 - A difference is claimed only if its interval excludes zero.
 
 </details>
+
+---
+
+## Milestone 4: reinforcement learning, trained and tested by the same rules
+
+### 1. What was built
+
+Nineteen agents, one per signal, that learned when to end a green phase by
+trial and error in the simulation, all sharing one small neural network:
+
+```bash
+uv sync --extra rl
+uv run --extra rl python scripts/m4_train_rl.py --run 0     # also --run 1, --run 2
+uv run --extra rl python scripts/m4_evaluate_rl.py
+```
+
+| File | What it is |
+|------|------------|
+| `results/models/m4/run<N>/checkpoint_*.zip` | The trained networks, saved at 25, 50, 75 and 100% of training |
+| `results/models/m4/run<N>/episodes.csv` | One line per training episode: seed, demand scale, return |
+| `results/models/m4/run<N>/settings.json` | Every training setting, written before training started |
+| `results/m4_rl/validation_runs.csv` | Every checkpoint and baseline on the validation seeds |
+| `results/m4_rl/selected_checkpoints.csv` | The checkpoint each run uses, chosen on validation seeds |
+| `results/m4_rl/runs.csv` | The chosen policies on the test seeds |
+| `results/m4_rl/summary.md` | Results, learning curves, comparisons, and how to read them |
+
+Read the code in this order:
+
+| File | Step |
+|------|------|
+| `src/omniflow/control/controllers.py` | `SignalSwitcher`: yellow and all-red, shared by max-pressure and RL |
+| `src/omniflow/rl/core.py` | What an agent sees, what it can do, what it is rewarded for |
+| `src/omniflow/rl/controller.py` | A trained network as a controller in the M3 runner |
+| `src/omniflow/rl/env.py` | The training environment: 4 simulations, one slot per agent |
+| `src/omniflow/rl/train.py` | PPO, the fixed budget, checkpoints |
+| `src/omniflow/rl/evaluation.py` | Choosing checkpoints on validation seeds; the report |
+
+**The result, in one paragraph.** On the 10 test seeds, the best RL run
+(run 0) had a mean delay of 1,748 s per vehicle: clearly better than
+actuated (1,826 s) and max-pressure (2,011 s), and clearly worse than
+fixed-time (1,474 s). The second run tied actuated; the third settled on a
+trivial rule and tied max-pressure. Fixed-time remains the best controller
+in this overloaded scenario, on every metric. The numbers, with confidence
+intervals and paired comparisons, are in `results/m4_rl/summary.md`; the
+README table is generated from the same file.
+
+### 2. Seven ideas you should be able to explain
+
+**Agent, observation, action, reward.** Reinforcement learning (RL) is
+learning by trial and error. Every 5 seconds an *agent* (here: one signal)
+gets an *observation* (11 numbers about its queues), picks an *action* (keep
+the green or switch), and later gets a *reward* (here: minus the number of
+cars standing still nearby). It learns to pick actions that bring more
+reward over time.
+
+**Policy and PPO.** The *policy* is the agent's rule from observation to
+action; here a small neural network (two layers of 64 numbers) that outputs
+the probability of "switch". PPO (Proximal Policy Optimization) improves it
+in rounds: collect experience, then nudge the network towards actions that
+turned out better than expected, but never too far in one round (the
+"clip"). Small, careful steps make it stable.
+
+**Discounting (gamma).** A reward now counts more than a reward later.
+With gamma = 0.99 per 5-second decision, a reward 100 decisions (about 8
+minutes) away still counts about a third. That decides how far ahead the
+agent "plans".
+
+**Parameter sharing.** All 19 agents use the same network. A quiet side
+street and a busy Woodland corner both teach it. This needs observations
+that mean the same everywhere: "queue of the phase that is green now",
+not "queue on the north approach", which is why the observation is built
+relative to the current phase.
+
+**Vectorised environment.** PPO wants many experiences per round. Four
+simulations run in parallel processes, each with 19 agents, so every step
+gives 76 experiences. To PPO they look like 76 separate small environments.
+
+**Truncation versus termination.** A training episode ends after 90
+simulated minutes, but traffic does not "end": the state after the last
+step still has a future. Telling PPO the episode was *truncated* by a time
+limit (not *terminated*) lets it keep estimating that future instead of
+treating the last state as worthless.
+
+**Train / validation / test.** Training seeds (1000 and up) generate the
+episodes the agents learn from. Validation seeds (100-104) choose which
+saved checkpoint to use. Test seeds (0-9) give the reported numbers, once.
+Choosing the checkpoint on the test seeds would be reporting luck.
+
+### 3. Design decisions and why
+
+| Decision | Why | What we gave up |
+|----------|-----|-----------------|
+| Our own environment, not sumo-rl | sumo-rl lacks all-red, maximum green, per-signal yellow and distance-based sensing; we already had all of them, tested | A well-known library name; about 250 lines to own |
+| One `SignalSwitcher` for max-pressure and RL | Same yellow and all-red by construction, not by promise | A refactor of M3 code (checked: identical results) |
+| Keep/switch in a fixed order | Same meaning at every signal; same freedom as the baselines | RL cannot skip a phase (max-pressure can) |
+| Same 100 m sensing zones as max-pressure | Equal information for the adaptive controllers; camera-like | A queue longer than 100 m looks like 100 m |
+| Reward = minus halted cars, per second | Adds up to the stopped time near the signal, close to the delay we report | Local: an agent could push its queue to a neighbour |
+| Reward divided by 1,000 | Keeps value estimates small, so gradient clipping does not drown the policy's signal | An extra constant to explain |
+| Budget fixed before training (1,000,000 agent-steps), one hyperparameter setting | Otherwise RL can "win" by being tuned longer than the baselines | Probably not the best RL that is possible |
+| Training demand scaled 0.6-1.0 per episode | The agent also sees traffic the network can carry, where cause and effect are clearer | Training is not only on the test situation |
+| Three training runs, all reported | RL results depend on the random seed; one lucky run proves little | Three times the computer time |
+| Baseline numbers reused from M3 | Same runner, metrics and seeds; the vehicle sets are checked equal per seed | A dependency on M3's files |
+
+### 4. The hardest trap: a tool that deletes your libraries
+
+`uv run` makes the environment match the lockfile *exactly* before running
+a command. After installing the RL extra (PyTorch, about 6 GB), a plain
+`uv run pytest` quietly uninstalls it again, because the extra was not
+asked for. Every command in M4 therefore says `uv run --extra rl ...`, and
+CLAUDE.md warns about it. The lesson: know what your tools do implicitly;
+"exact sync" is a feature (no leftover packages) that bites when you forget
+it.
+
+A second, quieter decision: the reward scale. With the reward as first
+planned (divided by 100), a state's value would be around -150 and the value
+network's error in the hundreds; PPO clips the *combined* gradient, so the
+value error would have used up most of the clip and left little room for
+improving the policy. Dividing by 1,000 fixes that without changing what is
+optimised (a constant factor does not change which actions are best).
+
+### 5. The result, and why RL did not beat fixed-time
+
+Test seeds, mean ± 95% confidence interval (copied from
+`results/m4_rl/summary.md`; README's table is generated from the same file):
+
+| Controller | Delay per vehicle (s) | Throughput (veh/h) | Phase changes per signal-hour | Main-road green share |
+|---|---|---|---|---|
+| fixed-time | 1,474 ± 54 | 3,220 ± 144 | 141 | 63% |
+| actuated | 1,826 ± 68 | 2,476 ± 182 | 113 | 46% |
+| max-pressure | 2,011 ± 82 | 1,882 ± 173 | 111 | 35% |
+| rl-run0 | 1,748 ± 60 | 2,742 ± 143 | 213 | 33% |
+| rl-run1 | 1,819 ± 46 | 2,549 ± 118 | 193 | 31% |
+| rl-run2 | 2,011 ± 23 | 2,032 ± 68 | 240 | 22% |
+
+What it means, from the evidence to the guesses:
+
+1. **RL learned something real.** Run 0's validation delay fell from 1,969 s
+   (first checkpoint) to 1,722 s (last), and on the test seeds it beat
+   actuated by 78 s (95% interval 13 to 143 s) and max-pressure by 263 s,
+   paired on the same seeds. Its training return was still rising at the end.
+2. **One RL run proves little.** The three runs differ only in their random
+   seeds, yet range from "beats actuated" to "ties max-pressure". Run 2's
+   chosen policy produces exactly the same simulations as run 0's first
+   checkpoint: in every state the simulation reaches, it switches as soon
+   as the minimum green allows (240 changes per hour is what that rule
+   gives). PPO got stuck in that local optimum. This is why we report every
+   run, not the best one.
+3. **Fixed-time wins by giving the main road long greens.** It gives
+   Woodland 63% of the green; every adaptive controller gives it 46% or
+   less, and RL the least. Fixed-time's plan is computed from the scenario's
+   own hourly demand (Webster), which is information the adaptive
+   controllers do not get, and its greens are not capped at 60 s.
+4. **Likely reason, not yet tested: the 100 m horizon.** In this overload,
+   the queues on Woodland are much longer than 100 m. Once the zones on a
+   busy and a quiet approach are both full, they look the same, to RL and to
+   max-pressure alike, so green gets split more evenly than the demand.
+5. **RL changes phase too often.** 213 changes per hour against 141 for
+   fixed-time: every change costs a yellow and an all-red interval in which
+   no one moves. The reward only counts halted vehicles inside the zones,
+   so it never "sees" the vehicles waiting beyond them or waiting to enter.
+
+What could be tried next (each counts as a new setting, chosen on the
+validation seeds, and reported as such): a larger budget; a reward that
+includes neighbouring signals; training only at full demand; a longer
+sensing range for **all** adaptive controllers (giving it only to RL would be
+unfair).
+
+### 6. Try it yourself (about 30 minutes)
+
+1. Open `results/models/m4/run0/episodes.csv` in a spreadsheet. Plot
+   `mean_return` against `agent_steps`. Why is it so noisy? (Hint: look at
+   `scale`.)
+2. Open `results/m4_rl/validation_runs.csv`. Find the four checkpoints of
+   run 1 and check that `selected_checkpoints.csv` picked the lowest mean
+   delay.
+3. In `src/omniflow/rl/core.py`, find where a switch is ignored before the
+   minimum green. Which test proves it? (`tests/test_rl_core.py`.)
+4. Simulate one trained policy on one test seed (about 3 minutes):
+   `uv run --extra rl python scripts/m4_evaluate_rl.py --quick`. It checks
+   that the policy was measured on exactly the same vehicles as the
+   baselines. Which file does it compare against?
+
+### 7. Five interview questions
+
+**Q1. How did you make the RL comparison fair?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- RL runs through the same runner and metrics as the baselines, on the same
+  test seeds and vehicles (checked per seed).
+- Same phases, yellow, all-red, minimum and maximum green; the same 100 m
+  sensing as max-pressure; the same keep-or-end-the-green freedom as
+  fixed-time and actuated.
+- The training budget and the single hyperparameter setting were fixed
+  before training and are reported; checkpoints chosen on validation seeds;
+  test seeds used once; all three training runs reported.
+
+</details>
+
+**Q2. Why parameter sharing, and what does it require?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- 19 agents feed one network: far more experience per minute of simulation,
+  and one policy for every signal.
+- Inputs and actions must mean the same at every intersection, although the
+  intersections have 2 to 4 phases and different lanes: hence observations
+  relative to the current phase and a keep/switch action.
+- Cost: one policy for all; a signal with unusual geometry cannot get its
+  own behaviour.
+
+</details>
+
+**Q3. What is the difference between termination and truncation, and why
+does it matter here?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- Termination: the task really ends (no future reward). Truncation: we
+  stopped watching (a time limit).
+- Traffic does not end at 90 minutes; treating the cut as an end would teach
+  the agent that the last minutes have no consequences.
+- The environment marks the end as a time limit and passes the final
+  observation, so PPO can estimate its value.
+
+</details>
+
+**Q4. Your reward is local. What can go wrong?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- An agent can shorten its own queue by sending cars into a neighbour's.
+- Mitigations: the observation includes how full the downstream roads are,
+  and all agents share one network that is trained on all their rewards.
+- A pressure-based or neighbourhood reward is the natural next experiment.
+
+</details>
+
+**Q5. RL did not beat fixed-time. Is the project a failure?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- No: the goal was a fair comparison, not an RL victory. A negative result
+  that is measured properly is a result; many published RL wins come from
+  weak baselines (no all-red, untimed fixed plans, tuned RL against untuned
+  baselines).
+- What I can claim: under the same rules and sensing, the best RL run beat
+  the two adaptive baselines; the textbook fixed-time plan, computed from
+  the known demand, beat everything in this overload.
+- What I cannot claim: anything about DeLand's real signals (possibly an
+  adaptive system already), or about normal, uncongested traffic, which is
+  what M5's stress tests and the owner's counts will address.
+- The diagnosis (main-road green share, phase changes, a collapsed run)
+  points at concrete next experiments.
+
+</details>

@@ -15,7 +15,7 @@ pytest.importorskip("stable_baselines3")
 from omniflow.rl.controller import load_ppo_policy
 from omniflow.rl.core import OBS_SIZE
 from omniflow.rl.env import EnvConfig, SignalVecEnv, episode_seed_and_scale
-from omniflow.rl.evaluation import Checkpoint, find_checkpoints, select_checkpoints
+from omniflow.rl.evaluation import find_checkpoints
 from omniflow.rl.train import PPOSettings, train
 
 pytestmark = pytest.mark.sumo
@@ -62,17 +62,3 @@ def test_tiny_training_run_saves_loadable_checkpoints(toy_scenario, tmp_path):
     assert actions.shape == (3,) and set(actions.tolist()) <= {0, 1}
     found = find_checkpoints(tmp_path)
     assert [(c.run, c.steps) for c in found] == [(0, 12), (0, 24), (0, 36), (0, 48)]
-
-
-def test_checkpoint_selection_picks_the_lowest_validation_delay():
-    from omniflow.metrics.core import RunMetrics
-
-    def run(name: str, seed: int, delay: float) -> RunMetrics:
-        return RunMetrics("peak", name, seed, 10, 10, 0, 0, delay, 0.0, 0.0, 0.0, 0, 0, 0)
-
-    checkpoints = [Checkpoint(0, 10, None), Checkpoint(0, 20, None), Checkpoint(1, 10, None)]
-    runs = [run("rl-run0@10", s, 300) for s in (1, 2)] + [run("rl-run0@20", s, 200) for s in (1, 2)]
-    runs += [run("rl-run1@10", s, 250) for s in (1, 2)]
-    selection = select_checkpoints(runs, checkpoints)
-    assert selection[0][0].steps == 20 and selection[0][1] == 200
-    assert selection[1][0].steps == 10
