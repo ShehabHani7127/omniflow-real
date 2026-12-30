@@ -94,18 +94,17 @@ the smoke test printed the same vehicle counts and mean queues on all three
 operating systems. Check the run with the GitHub tools after every push and
 keep it green.
 
-**Open CI problem (found in M4): the network rebuild differs on macOS.** From
-M1 to M3 every macOS job was cancelled for lack of runners, so the "same
-network on every OS" check never ran there. The macOS job of commit cdd9a0f
-(2026-12-30) showed the whole difference: ONE junction shape
-(junction 7071478758 at the network's bottom edge) written as `-0.00` on macOS
-and `0.00` on Linux and Windows: a negative zero, nothing else. Fix
-(2026-12-30): on macOS only, the network test compares after writing every
-`-0.00` as `0.00`, and CI's `git diff` step leaves the network file to that
-test. Linux and Windows stay byte-for-byte strict. Not done: normalising in
-the network writer, because the committed network already has one `-0.00`
-and changing its bytes would invalidate every results fingerprint. Later
-macOS steps (M2 calibration, M3 quick check) have not run there yet.
+**macOS CI (solved 2026-12-30).** From M1 to M3 every macOS job was
+cancelled for lack of runners. When one finally ran (commit cdd9a0f), the
+rebuilt network differed in ONE junction coordinate on the network's edge:
+`-0.00` on macOS, `0.00` on Linux and Windows. On macOS only, the network test
+now compares after writing every `-0.00` as `0.00`, and CI's `git diff` step
+leaves the network file to that test; Linux and Windows stay byte-for-byte
+strict. Not done: normalising in the network writer, because the committed
+network already has one `-0.00` and changing its bytes would invalidate every
+results fingerprint. The macOS job of commit 59897b4 passed every step (tests,
+M1 rebuild, M2 calibration, M3 and M5 quick checks, unchanged files): all
+three operating systems now reproduce the pipeline.
 
 ### Owner's decisions on DESIGN.md (approved 2026-11-11)
 
