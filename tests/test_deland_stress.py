@@ -7,7 +7,7 @@ import pytest
 from omniflow.config import TEST_SEEDS
 from omniflow.metrics.report import read_block, read_runs_csv
 from omniflow.paths import M3_RESULTS_DIR, M5_RESULTS_DIR, REPO_ROOT
-from omniflow.stress.report import read_emergency_csv, stress_table_markdown
+from omniflow.stress.report import read_emergency_csv, read_event_csv, stress_table_markdown
 
 SCENARIOS = ["peak", "incident", "event", "emergency", "light", "emergency-light"]
 EMERGENCY = ("emergency", "emergency-light")
@@ -66,3 +66,18 @@ def test_six_emergency_vehicles_per_run():
     assert {r["scenario"] for r in rows} == set(EMERGENCY)
     for row in rows:
         assert abs(row["mean_delay_s"] - row["mean_wait_s"] - row["mean_loss_s"]) < 0.01
+
+
+def test_event_split_adds_up_to_the_event_runs_mean_delay():
+    """Event vehicles and everyone else together are exactly the run's cohort."""
+    runs = {(r.controller, r.seed): r for r in read_runs_csv(M5_RESULTS_DIR / "runs.csv")
+            if r.scenario == "event"}  # fmt: skip
+    rows = read_event_csv(M5_RESULTS_DIR / "event_vehicles.csv")
+    assert {(r["controller"], r["seed"]) for r in rows} == set(runs)
+    for row in rows:
+        run = runs[(row["controller"], row["seed"])]
+        assert row["event_vehicles"] > 0
+        assert row["event_vehicles"] + row["other_vehicles"] == run.cohort
+        total = (row["event_vehicles"] * row["event_mean_delay_s"]
+                 + row["other_vehicles"] * row["other_mean_delay_s"])  # fmt: skip
+        assert abs(total / run.cohort - run.mean_delay_s) < 0.01

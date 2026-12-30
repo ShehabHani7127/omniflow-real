@@ -8,7 +8,9 @@ Every scenario is analysed with the same metric code as M3 and M4
   worse, or better, the disturbance makes that controller;
 * the emergency vehicles' own trips, with and without the priority layer,
   split into time spent waiting to enter the network and time lost after
-  entering (only the second can be helped by the signals directly).
+  entering (only the second can be helped by the signals directly);
+* in the event scenario, the delay of the event's own vehicles and of
+  everyone else, kept apart: a mean over all vehicles mixes the two groups.
 """
 
 from __future__ import annotations
@@ -25,7 +27,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 
-from omniflow.metrics.core import RunMetrics
+from omniflow.config import ANALYSIS_BEGIN_S, ANALYSIS_END_S, SIM_END_S
+from omniflow.metrics.core import RunMetrics, scheduled_departure
 from omniflow.metrics.report import (
     AXIS,
     INK_PRIMARY,
@@ -154,6 +157,99 @@ def emergency_values(rows: list[dict], scenario: str, controller: str, field: st
     chosen = sorted((r for r in rows if (r["scenario"], r["controller"]) == (scenario, controller)),
                     key=lambda r: r["seed"])  # fmt: skip
     return [float(r[field]) for r in chosen]
+
+
+#: Vehicles of the event scenario have IDs starting with this
+#: (``scenarios.write_event_routes`` names its flows event0, event1, ...).
+EVENT_ID_PREFIX = "event"
+EVENT_FIELDS = ["controller", "seed", "event_vehicles", "event_mean_delay_s", "other_vehicles",
+                "other_mean_delay_s"]  # fmt: skip
+
+
+def event_split_row(
+    tripinfo: Path,
+    controller: str,
+    seed: int,
+    *,
+    sim_end_s: float = SIM_END_S,
+    begin_s: float = ANALYSIS_BEGIN_S,
+    end_s: float = ANALYSIS_END_S,
+) -> dict:
+    """Mean delay of the event's vehicles and of all other vehicles, in one run's cohort.
+
+    The cohort and the delay are defined exactly as in ``omniflow.metrics.core``:
+    vehicles scheduled to depart in the analysis hour; delay = time lost after
+    entering + time waiting to enter (vehicles that never entered included).
+    """
+    groups: dict[bool, list[float]] = {True: [], False: []}
+    for _, trip in ET.iterparse(tripinfo, events=("end",)):
+        if trip.tag != "tripinfo" or not begin_s <= scheduled_departure(trip, sim_end_s) < end_s:
+            continue
+        delay = float(trip.get("timeLoss", "0")) + float(trip.get("departDelay", "0"))
+        groups[trip.get("id", "").startswith(EVENT_ID_PREFIX)].append(delay)
+    event, other = groups[True], groups[False]
+    return {
+        "controller": controller,
+        "seed": seed,
+        "event_vehicles": len(event),
+        "event_mean_delay_s": round(sum(event) / len(event), 3) if event else 0.0,
+        "other_vehicles": len(other),
+        "other_mean_delay_s": round(sum(other) / len(other), 3) if other else 0.0,
+    }
+
+
+def write_event_csv(rows: list[dict], csv_file: Path) -> None:
+    """Write the event split, one row per controller and seed."""
+    csv_file.parent.mkdir(parents=True, exist_ok=True)
+    with csv_file.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=EVENT_FIELDS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def read_event_csv(csv_file: Path) -> list[dict]:
+    """Read ``write_event_csv``'s file back, with numbers as numbers."""
+    with csv_file.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    for row in rows:
+        row["seed"] = int(row["seed"])
+        for key in ("event_vehicles", "other_vehicles"):
+            row[key] = int(row[key])
+        for key in ("event_mean_delay_s", "other_mean_delay_s"):
+            row[key] = float(row[key])
+    return rows
+
+
+def _event_section(event: list[dict], runs: list[RunMetrics], controllers: list[str]) -> list[str]:
+    """The event split table: event vehicles, everyone else, and everyone else vs the peak."""
+    peak = [r for r in runs if r.scenario == "peak"]
+    lines = [
+        "## Event: the event's vehicles and everyone else",
+        "",
+        "The event's vehicles start inside the network, on campus streets, so they skip most "
+        "of the wait to enter at the edge of the map that dominates the peak's delay. A mean "
+        "over all vehicles therefore mixes two different groups. Here they are kept apart; the "
+        "last columns compare everyone else with the same controller's peak, paired by seed.",
+        "",
+        "| Controller | Event vehicles per run | Their delay (s) | Everyone else's delay (s) "
+        "| Everyone else minus peak (s) | Verdict |",
+        "|---|---|---|---|---|---|",
+    ]
+    for c in controllers:
+        rows = sorted((r for r in event if r["controller"] == c), key=lambda r: r["seed"])
+        if not rows:
+            continue
+        others = [r["other_mean_delay_s"] for r in rows]
+        change = paired_difference_ci(others, values(peak, c, "mean_delay_s"))
+        own = mean_ci([r["event_mean_delay_s"] for r in rows])
+        rest = mean_ci(others)
+        count = sum(r["event_vehicles"] for r in rows) / len(rows)
+        lines.append(
+            f"| {c} | {count:,.0f} | {own.mean:,.0f} ± {own.half_width:,.0f} | "
+            f"{rest.mean:,.0f} ± {rest.half_width:,.0f} | {_interval(change)} | "
+            f"{_verdict(change, 'event', 'peak')} |"
+        )
+    return [*lines, ""]
 
 
 def scenario_tables(
@@ -386,10 +482,12 @@ def render_stress_summary(
     notes: tuple[str, ...],
     inputs: dict[str, str],
     sumo_version: str,
+    event: list[dict] | None = None,
 ) -> str:
     """Return the Markdown summary of the stress tests.
 
     ``runs`` holds every run, the reference peak runs (scenario "peak") included.
+    ``event`` holds ``event_split_row`` rows; without them the event table is left out.
     """
     stress = [i for i in infos if i.name != "peak"]
     lines = [
@@ -457,6 +555,7 @@ def render_stress_summary(
             for c in controllers
         ),
         "",
+        *(_event_section(event, runs, controllers) if event else []),
         "## Each RL run against each baseline, delay (paired, same seeds)",
         "",
         "| Scenario | " + " | ".join(f"{rl} vs {b}" for rl in rl_names for b in baselines) + " |",

@@ -28,9 +28,12 @@ from omniflow.stress.report import (
     emergency_row,
     emergency_trips,
     emergency_values,
+    event_split_row,
     read_emergency_csv,
+    read_event_csv,
     stress_table_markdown,
     write_emergency_csv,
+    write_event_csv,
 )
 from omniflow.stress.scenarios import (
     LIGHT_CHOICE_SEED,
@@ -126,6 +129,26 @@ def test_emergency_trips_read_only_emergency_vehicles(tmp_path):
     row = emergency_row("emergency", "fixed-time", 3, trips)
     assert (row["vehicles"], row["entered"], row["finished"]) == (3, 2, 1)
     assert row["mean_wait_s"] == round(605 / 3, 3) and row["mean_loss_s"] == round(40 / 3, 3)
+
+
+def test_event_split_keeps_event_vehicles_apart_inside_the_cohort(tmp_path):
+    # Analysis hour 900-4500 s, run ends at 5400 s.
+    tripinfo = tmp_path / "tripinfo.xml"
+    tripinfo.write_text(
+        '<tripinfos><tripinfo id="event3.0" depart="1000" timeLoss="40" departDelay="10"/>'
+        '<tripinfo id="event3.1" depart="-1" timeLoss="0" departDelay="1500"/>'
+        '<tripinfo id="f7.2" depart="2000" timeLoss="300" departDelay="100"/>'
+        '<tripinfo id="f7.3" depart="800" timeLoss="999" departDelay="0"/>'
+        '<tripinfo id="f8.0" depart="4600" timeLoss="999" departDelay="50"/></tripinfos>'
+    )
+    # event3.1 never entered: scheduled at 5400 - 1500 = 3900 s, inside the hour.
+    # f7.3 (800 s) and f8.0 (4550 s) are scheduled outside the hour.
+    row = event_split_row(tripinfo, "fixed-time", 4)
+    assert (row["event_vehicles"], row["other_vehicles"]) == (2, 1)
+    assert row["event_mean_delay_s"] == (50 + 1500) / 2
+    assert row["other_mean_delay_s"] == 400
+    write_event_csv([row], tmp_path / "event.csv")
+    assert read_event_csv(tmp_path / "event.csv") == [row]
 
 
 def test_emergency_csv_round_trip(tmp_path):

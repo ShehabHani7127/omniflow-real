@@ -4,12 +4,13 @@ AI traffic signal control for downtown DeLand, Florida: a SUMO digital twin of
 the Woodland Blvd (US 17-92) corridor, with multi-agent reinforcement learning
 compared fairly against fixed-time and actuated signal control.
 
-> **Status: milestones M0 to M4 are complete** (design; road network; traffic
+> **Status: milestones M0 to M5 are complete** (design; road network; traffic
 > demand; baseline controllers and metrics; multi-agent reinforcement
-> learning). The demand is built from FDOT's published counts, but it is
-> **not yet calibrated**: the simulated network cannot carry FDOT's
-> design-hour traffic (see below). All results therefore describe a heavily
-> overloaded network, not normal peak traffic. Stress tests come in M5.
+> learning; stress tests). The demand is built from FDOT's published counts,
+> but it is **not yet calibrated**: the simulated network cannot carry FDOT's
+> design-hour traffic (see below). All peak results therefore describe a
+> heavily overloaded network, not normal peak traffic. Vehicle counting from
+> video (M6) needs the owner's videos.
 
 ## What this project will do
 
@@ -149,6 +150,16 @@ uv run --extra rl python scripts/m5_stress_tests.py
 ```
 
 <!-- begin:m5-results -->
+| Controller | peak | incident | event | emergency | light | emergency-light |
+|---|---|---|---|---|---|---|
+| fixed-time | 1,513 ± 64 | 1,454 ± 62 | 1,467 ± 54 | 1,514 ± 56 | 69 ± 1 | 69 ± 1 |
+| actuated | 1,856 ± 70 | 1,802 ± 89 | 1,802 ± 38 | 1,851 ± 59 | 70 ± 1 | 70 ± 1 |
+| max-pressure | 2,031 ± 42 | 2,026 ± 40 | 2,007 ± 80 | 2,029 ± 41 | 44 ± 1 | 44 ± 1 |
+| rl-run0 | 1,784 ± 26 | 1,782 ± 34 | 1,768 ± 54 | 1,799 ± 34 | 71 ± 1 | 72 ± 1 |
+| rl-run1 | 1,957 ± 31 | 1,926 ± 34 | 1,907 ± 34 | 1,959 ± 32 | 71 ± 1 | 72 ± 1 |
+| rl-run2 | 2,015 ± 17 | 1,998 ± 20 | 2,006 ± 29 | 2,020 ± 15 | 88 ± 2 | 89 ± 2 |
+
+Average delay per vehicle (s), mean ± 95% confidence interval over the 10 test seeds. Source: `results/m5_stress/summary.csv`, written by `scripts/m5_stress_tests.py`.
 <!-- end:m5-results -->
 
 **Read with care:** peak, incident, event and emergency are all built on the
@@ -209,7 +220,7 @@ Silicon (macOS 15 or newer). There is no package for Intel Macs.
 | M2 | Traffic demand and calibration against counts | done (calibration target not met yet) |
 | M3 | Baselines (fixed-time, actuated, max-pressure) and metrics | done (on the over-capacity scenario) |
 | M4 | Multi-agent reinforcement learning | done |
-| M5 | Stress tests | not started |
+| M5 | Stress tests | done (event size is a placeholder) |
 | M6 | Vehicle counting from video | not started |
 | M7 | Report, dashboard export, polish | not started |
 

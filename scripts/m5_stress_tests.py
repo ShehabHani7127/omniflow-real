@@ -61,13 +61,16 @@ from omniflow.stress.report import (
     emergency_delays,
     emergency_row,
     emergency_trips,
+    event_split_row,
     plot_emergency,
     plot_scenario_delays,
     read_emergency_csv,
+    read_event_csv,
     render_stress_summary,
     scenario_tables,
     stress_table_markdown,
     write_emergency_csv,
+    write_event_csv,
     write_scenario_summary_csv,
 )
 from omniflow.stress.scenarios import (
@@ -107,7 +110,54 @@ INFOS = [
                  reference="light", row=1),
 ]  # fmt: skip
 EMERGENCY_SCENARIOS = (EMERGENCY, EMERGENCY_LIGHT)
-NOTES: tuple[str, ...] = ()
+NOTES: tuple[str, ...] = (
+    "**Under overload the ranking does not move.** In the incident, event and emergency "
+    "scenarios fixed-time stays best, and the best RL run (run 0) again beats max-pressure and "
+    "ties actuated, exactly as at the peak (paired RL table). None of the disturbances changes "
+    "which controller copes best with this jam.",
+    "**Light traffic reverses the ranking.** Max-pressure, the worst controller in overload, "
+    "is the best by far in light traffic (about 44 s against about 70 s). This fits the "
+    "untested explanation of M4: in overload the 100 m sensing zones are full on every "
+    "approach, so pressure says little; when queues fit inside the zones, it measures them "
+    "well. It supports that explanation, it does not prove it. Fixed-time and actuated are "
+    "nearly level (69 and 70 s). The RL runs were trained only on 75-100% of the peak's "
+    "vehicles (DESIGN.md 7.5), "
+    "so light traffic is outside anything they saw: runs 0 and 1 end 1-2 s behind fixed-time "
+    "and actuated, run 2 about 19 s behind. They generalise without collapsing, but gain "
+    "nothing.",
+    "**The road closure lowers the mean delay for four of the six controllers** (change "
+    "table; no clear change for max-pressure and RL run 0), with more throughput and fewer "
+    "teleports. Likely reason, not tested: in the base scenario every driver keeps a fixed "
+    "route however long the jam (no rerouting), so the closure is the only thing that makes "
+    "drivers choose again, and it pushes some of them off the jammed corridor onto side "
+    "streets with spare room. Real drivers already avoid jams, so this is a weakness of the "
+    "static routes in an over-capacity scenario (compare M2's wrong route structure on New "
+    "York Ave), not a reason to close roads.",
+    "**The event lowers the mean delay only by mixing two groups.** The event's vehicles "
+    "start inside the network and skip most of the wait at the map's edge, so their delay is "
+    "lower; everyone else's delay changes by no clear amount (event table). In this overload "
+    "the delay is set mainly by the wait to enter, which 400 extra vehicles inside the "
+    "network barely touch. The event's size is a placeholder.",
+    "**At the peak, emergency priority cannot help.** The emergency vehicles wait 300 s "
+    "(fixed-time) to about 2,000 s (RL run 2) just to enter the network, and few trips finish "
+    "(29-31 of 60 with fixed-time, 0-8 with the others). No controller's emergency delay "
+    "changes clearly with priority: signals cannot clear a gridlocked queue in front of the "
+    "vehicle. With fixed-time, priority even costs everyone else about 28 s. Likely reason, not "
+    "tested: an emergency vehicle stuck in a queue near a signal keeps that signal's green for "
+    "up to 120 s, at each of up to 10 signals, which takes green from the side streets and "
+    "breaks the green wave. A rule that asks for green only while the vehicle can move might "
+    "avoid that; it was not tried.",
+    "**In light traffic, priority works for every controller.** Emergency delay falls by "
+    "71-238 s, to 40-58 s, so with priority all controllers serve the emergency vehicles "
+    "almost equally well. Everyone else's delay falls slightly too (0.6-5.7 s): most for RL "
+    "run 2, the slowest controller in light traffic. Likely reason, not tested: at the "
+    "signals ahead of the emergency vehicle, the priority layer replaces the controller's own "
+    "decisions with a long Woodland green, which helps most where those decisions are worst.",
+    "**Limits of these tests:** one closure location; an event of placeholder size; light "
+    "traffic that is hypothetical (every flow x 0.2), not calibrated; emergency vehicles that "
+    "obey the signals while nobody pulls over for them (pessimistic for the vehicles); and "
+    "the base peak itself over capacity (decision D8).",
+)
 README_SOURCE = ("results/m5_stress/summary.csv", "scripts/m5_stress_tests.py")
 
 
@@ -176,6 +226,7 @@ def main() -> int:
         return 0
 
     runs_csv, emergency_csv = M5_RESULTS_DIR / "runs.csv", M5_RESULTS_DIR / "emergency_vehicles.csv"
+    event_csv = M5_RESULTS_DIR / "event_vehicles.csv"
     if not args.report_only:
         jobs = [
             Job(scenario, name, factories[name], seed, raw / scenario.name, lanes, watches)
@@ -203,9 +254,15 @@ def main() -> int:
                 rows.append(emergency_row(r.scenario, r.controller, r.seed,
                                           emergency_trips(tripinfo)))  # fmt: skip
         write_emergency_csv(rows, emergency_csv)
+    if not args.report_only or not event_csv.exists():
+        # The event split is read from the raw tripinfo files, so it can also be added
+        # to results made before it existed (results/raw/ must still hold them).
+        write_event_csv([event_split_row(raw / "event" / f"tripinfo_event_{c}_seed{s}.xml", c, s)
+                         for c in controllers for s in TEST_SEEDS], event_csv)  # fmt: skip
 
     stress_runs = read_runs_csv(runs_csv)
     emergency = read_emergency_csv(emergency_csv)
+    event = read_event_csv(event_csv)
     for scenario in {r.scenario for r in stress_runs}:
         for seed in TEST_SEEDS:
             cohorts = {r.cohort for r in stress_runs if r.scenario == scenario and r.seed == seed}
@@ -232,7 +289,7 @@ def main() -> int:
         runs=runs, tables=tables, infos=INFOS, controllers=controllers, rl_names=rl_names,
         baselines=baselines, emergency=emergency,
         emergency_scenarios=[s.name for s in EMERGENCY_SCENARIOS], placeholder_event=placeholder,
-        notes=NOTES, inputs=inputs, sumo_version=sumo_version(),
+        notes=NOTES, inputs=inputs, sumo_version=sumo_version(), event=event,
     )  # fmt: skip
     (M5_RESULTS_DIR / "summary.md").write_text(summary, encoding="utf-8", newline="\n")
     readme = REPO_ROOT / "README.md"

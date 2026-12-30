@@ -1291,12 +1291,287 @@ does it matter here?**
   weak baselines (no all-red, untimed fixed plans, tuned RL against untuned
   baselines).
 - What I can claim: under the same rules and sensing, the best RL run beat
-  the two adaptive baselines; the textbook fixed-time plan, computed from
-  the known demand, beat everything in this overload.
+  max-pressure and tied actuated; the textbook fixed-time plan, computed
+  from the known demand, beat everything in this overload. (Before the
+  whole-second timing fix of M5 the best run also beat actuated: a small
+  edge that a detail of the setup could erase.)
 - What I cannot claim: anything about DeLand's real signals (possibly an
   adaptive system already), or about normal, uncongested traffic, which is
   what M5's stress tests and the owner's counts will address.
-- The diagnosis (main-road green share, phase changes, a collapsed run)
-  points at concrete next experiments.
+- The diagnosis (main-road green share, phase changes, two runs whose
+  training return stayed flat) points at concrete next experiments.
+
+</details>
+
+---
+
+## Milestone 5: stress tests, and two hidden assumptions that were wrong
+
+### 1. What was built
+
+Every controller from M3 and M4, unchanged, on five disturbed versions of
+the modelled hour, plus a shared "emergency priority" layer:
+
+```bash
+uv run python scripts/m5_choose_light_demand.py         # picks the light level (validation seed)
+uv run python scripts/m5_sumo_scale_check.py            # what SUMO's --scale really keeps
+uv run --extra rl python scripts/m5_stress_tests.py     # 420 simulations, about 2 hours
+```
+
+| Scenario | What changes | The question it asks |
+|----------|--------------|----------------------|
+| `incident` | Woodland Blvd southbound closed just south of New York Ave for 20 minutes; drivers reroute | Can a controller cope with lost capacity it was never trained or designed for? |
+| `event` | 400 extra cars leave the Stetson campus in 30 minutes (**a placeholder number**) | How does it react to a surge from one place? |
+| `emergency` | Six emergency vehicles drive Woodland end to end, with and without priority | What can signals do for an ambulance? |
+| `light` | Every flow's rate x 0.2: hypothetical evening traffic | Does the ranking of the controllers depend on overload? |
+| `emergency-light` | The light demand plus the same six emergency vehicles | What does priority do when nothing is gridlocked? |
+
+| File | What it is |
+|------|------------|
+| `network/scenarios/*.xml` | The scenario files: a rerouter (incident), extra trips (event), emergency vehicles, the light demand |
+| `data/events/stetson_event.csv` | The event size: **placeholder**, flagged in every output built from it |
+| `src/omniflow/control/priority.py` | The emergency priority layer that wraps any controller |
+| `results/m5_stress/summary.md` | All results, with how to read them |
+| `results/m5_stress/event_vehicles.csv` | The event's own vehicles and everyone else, kept apart (section 5) |
+| `results/m5_stress/light_demand_probe.csv` | The evidence for the light level |
+| `results/m5_stress/sumo_scale_check.csv` | The evidence that `--scale` does not scale |
+
+Read the code in this order: `stress/scenarios.py` (how each disturbance
+becomes a file), `control/priority.py` (the priority rules), `stress/report.py`
+(the analysis), `scripts/m5_stress_tests.py` (the experiment grid).
+
+### 2. Seven ideas you should be able to explain
+
+**A stress test is not a new benchmark.** Nobody re-tunes anything. The
+fixed-time plans are the ones designed for the peak, the RL policies are the
+checkpoints chosen in M4. A real city cannot re-time its signals for an
+accident that started five minutes ago, so this is the honest test.
+
+**The disturbance belongs to the scenario, never to the controller.** The
+road closure is a SUMO "rerouter" in an additional file; the event and the
+emergency vehicles are extra route files. The runner loads them for every
+controller in the same way, so everyone faces exactly the same day.
+
+**Paired against yourself.** "Fixed-time has 1,500 s delay in the incident"
+says little on its own. The report subtracts each controller's own peak
+result, seed by seed: how much did the closure cost *this* controller?
+
+**Emergency priority as a wrapper (the decorator pattern).** One class,
+`EmergencyPriority`, sits between any controller and SUMO. It lets the
+controller give its commands, but while an emergency vehicle is within
+300 m of a signal it takes over that signal: it ends the running green
+early (never a yellow or an all-red, which would be unsafe), gives green to
+the vehicle's direction, holds it until the vehicle is through (at most two
+minutes), and hands the signal back. One piece of code, so priority cannot
+be "better implemented" for one controller than another.
+
+**Waiting to enter versus time lost on the road.** An emergency vehicle can
+lose time in two places: before it gets into the network (the entry road is
+full) and after. Signals can only help with the second directly. The report
+shows both, because on the overloaded peak the first can be half an hour.
+
+**Exact thinning of a Poisson stream.** Each flow sends cars at random times
+at an average rate. Keeping each car with probability 0.2 gives another
+random stream with 0.2 times the rate. So "20% of the traffic" can be
+written as a route file with every rate multiplied by 0.2: no randomness is
+added, nothing is approximated.
+
+**Choosing a number before looking at the answer.** The light level was
+picked by a rule written down first (the largest level at which no baseline
+has a teleport and every car gets in), on a validation seed only. Choosing
+it by looking at which level makes RL look good would be cheating, even if
+done unconsciously.
+
+### 3. Design decisions and why
+
+| Decision | Why | Cost |
+|----------|-----|------|
+| Close one 84 m block of Woodland southbound, 20 minutes | The busiest direction (the green wave runs southbound), at the corridor's busiest crossing | One incident location only |
+| Rerouting drivers (a SUMO rerouter) | Real drivers turn off before a closure; without it the queue just grows to the edge of the map | Drivers know about the closure instantly |
+| Event trips from the 59 campus streets, to destinations weighted like the peak's | Uses only OSM and the calibrated demand: no invented parking lots | The size (400 cars) is a placeholder until the owner has a number |
+| Emergency vehicles obey the signals; nobody pulls over | Shows only what the signals can do; SUMO's "bluelight" model would mix in driver behaviour | Pessimistic for the emergency vehicles |
+| Priority may cut a green, never a yellow or all-red | Safety rules first; the same rule a real pre-emption system follows | Up to about 5 s more for the vehicle |
+| Light demand by flow rates, not `--scale` | `--scale` turned out not to scale (section 4) | One more 2 MB file in git |
+| The emergency test repeated on the light demand | On the peak, emergency vehicles are trapped in queues that no signal can clear | 120 more simulations |
+
+### 4. The two hardest bugs: hidden assumptions
+
+**Bug 1: "yellow is 3.5 seconds" was not true for everyone.** In M3 the yellow
+and all-red times were rounded up to half a second (for example 3.5 s and
+1.5 s). The simulation moves in 1-second steps. A test written for M5 ran a
+SUMO signal program and the Python controller side by side and recorded what
+each signal actually showed. SUMO showed 3 s yellow and 2 s all-red; the
+Python controllers (max-pressure, RL) showed 4 s and 1 s. Same total, but a
+different split, and SUMO's yellow was *shorter* than the safety formula
+asks. Fractional greens were also cut every cycle (16.8 s shown as 16 s).
+That broke the first fairness rule of the project: "the same yellow for
+everyone". The fix: every duration is a whole number of seconds, and
+Webster's greens are rounded so they still add up exactly to the cycle. Then
+all of M3 and M4 was run again, including the RL training. The best RL run,
+which had clearly beaten actuated before, now only ties it. The lesson:
+"same parameters" is not the same as "same behaviour"; test the behaviour.
+And a small edge for RL can vanish when a detail of the setup changes.
+
+**Bug 2: SUMO's `--scale 0.6` does not mean 60% of the traffic.** The first
+"light" scenario used SUMO's `--scale 0.6`. It was still gridlocked, which
+was suspicious. Counting the vehicles showed why: SUMO always keeps the
+first vehicle of every flow, and our demand has 5,360 flows of about two
+vehicles each. So `--scale 0.6` kept 75-76% of the vehicles and `--scale 0.3`
+still kept 56% (`results/m5_stress/sumo_scale_check.csv`). Two consequences:
+the light scenario is now a route file with smaller rates (exact), and the
+M4 documentation was corrected: the RL training "scaled the demand between
+0.6 and 1.0", but in reality it saw 75-100% of the traffic, always over
+capacity. The lesson: when a tool's option has a plain-English name, check
+what it does to *your* data.
+
+### 5. The results, and what they mean
+
+Mean delay per vehicle in seconds, 10 test seeds (copied from
+`results/m5_stress/summary.md`, which has the confidence intervals and the
+paired comparisons):
+
+| Controller | peak | incident | event | emergency | light | emergency-light |
+|---|---|---|---|---|---|---|
+| fixed-time | 1,513 | 1,454 | 1,467 | 1,514 | 69 | 69 |
+| actuated | 1,856 | 1,802 | 1,802 | 1,851 | 70 | 70 |
+| max-pressure | 2,031 | 2,026 | 2,007 | 2,029 | 44 | 44 |
+| rl-run0 | 1,784 | 1,782 | 1,768 | 1,799 | 71 | 72 |
+| rl-run1 | 1,957 | 1,926 | 1,907 | 1,959 | 71 | 72 |
+| rl-run2 | 2,015 | 1,998 | 2,006 | 2,020 | 88 | 89 |
+
+What it means, from the evidence to the guesses:
+
+1. **Under overload, nothing changes the ranking.** Fixed-time stays best in
+   every scenario built on the peak. The best RL run again beats
+   max-pressure and ties actuated.
+2. **Light traffic turns the ranking upside down.** Max-pressure, last in
+   overload, is first by far (44 s against about 70 s). That fits the
+   explanation guessed in M4: in overload the 100 m sensing zones are full on
+   every approach, so "pressure" says little; in light traffic the queues
+   fit inside the zones and pressure measures them well. It supports the
+   guess; it does not prove it. The RL policies never saw light traffic in
+   training (75-100% of the peak's vehicles), and it shows: runs 0 and 1 end
+   1-2 s behind fixed-time and actuated, run 2 about 19 s behind.
+3. **The closure lowers the delay for four controllers.** A road closure
+   that helps is a warning sign, not good news. In the base scenario every
+   driver keeps a fixed route however long the jam. The closure is the only
+   thing that makes some drivers choose again, and it pushes them onto side
+   streets with spare room. Likely reason, not tested; it points back at
+   the route structure that M2's calibration already found to be wrong.
+4. **The event lowers the mean by mixing two groups.** At first, 400 extra
+   cars made the average delay go *down*. Splitting the cohort explained it:
+   the event's cars start inside the network and skip most of the wait at
+   the map's edge, so their delay is lower; everyone else's delay changed
+   by no clear amount. This is Simpson's-paradox territory: an average over
+   a mix can move because the mix changed. The fix was a new table, built
+   from the same SUMO files, that keeps the groups apart.
+5. **Emergency priority needs a moving vehicle.** On the gridlocked peak the
+   emergency vehicles wait up to about 2,000 s just to enter, and priority
+   changes nothing clearly; with fixed-time it even costs everyone else
+   about 28 s. A vehicle stuck in a queue near a signal holds that signal's
+   green for up to two minutes, at each signal it reaches, for nothing. In
+   light traffic, priority cuts emergency delay for every controller, by
+   71-238 s, to 40-58 s.
+
+The lesson that ties them together: **a controller's quality is not one
+number.** Which controller is "best" depends on how loaded the network is,
+and RL is only as good as the traffic it was trained on.
+
+### 6. Try it yourself (about 30 minutes)
+
+1. Open `network/scenarios/incident.add.xml`. Find the closed edge and the
+   time window. Then open the network in `sumo-gui` and find that edge
+   (Edit > Select > by ID, or Locate > Edges). Which junction is just north
+   of it?
+2. Run the quick check, `uv run --extra rl python scripts/m5_stress_tests.py --quick`.
+   It runs fixed-time with emergency priority on the light demand. Open
+   `results/raw/m5_stress/quick/tripinfo_emergency-light_fixed-time+priority_seed0.xml`
+   and find the six `emergency` vehicles. Compute delay = waiting to enter (`departDelay`) +
+   `timeLoss` for one of them by hand.
+3. In `results/m5_stress/light_demand_probe.csv`, find the level where the
+   first baseline gets a teleport. Write down, in one sentence, why the rule
+   was "the largest level with no teleports and no vehicle left outside".
+4. In `results/m5_stress/runs.csv`, pick one controller and compare its
+   incident delay with its peak delay (in `results/m3_baselines/runs.csv` or
+   `results/m4_rl/runs.csv`) seed by seed. Is the change the same sign on
+   every seed?
+5. Change `MAX_PREEMPT_S` in `control/priority.py` (the longest a priority green may be held, 120 s) in
+   your head, not in the code: what would happen to the side streets if it
+   were 10 minutes? Why does a real pre-emption system have a limit?
+
+### 7. Five interview questions
+
+**Q1. What is a stress test in your project, and why is nothing re-tuned for it?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- The same controllers (M3 designs, M4 checkpoints) face disturbances they
+  were not built for: a road closure, an event surge, emergency vehicles,
+  light traffic.
+- A real city cannot re-time its signals for an accident five minutes old,
+  so "no re-tuning" is the realistic test, and it treats everyone equally.
+- The disturbance lives in the scenario files, so every controller faces
+  exactly the same day, seed by seed.
+
+</details>
+
+**Q2. Adding 400 cars made the average delay go down. How did you find out why?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- Suspicion first: more cars should not make things faster.
+- Split the cohort: the event's own cars against everyone else, each with
+  the same delay definition, compared with the peak seed by seed.
+- The event's cars skip the long wait to enter at the map's edge, so they
+  pull the mean down; everyone else's change was within the noise.
+- The split is now a table in the report and a test checks that the two
+  groups add up exactly to the run's mean.
+
+</details>
+
+**Q3. Max-pressure is the worst controller at the peak and the best in light
+traffic. What does that tell you?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- A ranking depends on the operating conditions; one scenario is not enough.
+- It is consistent with the sensing explanation: with 100 m zones that are
+  full on every approach, pressure cannot tell busy from quiet roads.
+- Next test (not done): give every adaptive controller a longer sensing
+  range and see whether max-pressure recovers in overload.
+
+</details>
+
+**Q4. How did you implement emergency-vehicle priority so that the comparison
+stays fair?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- One wrapper class around any controller (the decorator pattern): the same
+  code for all six.
+- Safety first: it may cut a running green, never a yellow or an all-red;
+  it holds green at most 120 s, then hands the signal back.
+- Results are reported with and without it, and the vehicles' delay is
+  split into waiting to enter and time lost on the road.
+
+</details>
+
+**Q5. You changed yellow times from 3.5 s to 4 s and reran two milestones.
+Was that worth it?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- SUMO showed 3.5 + 1.5 s as 3 + 2 s; the Python controllers showed 4 + 1 s.
+  "Same yellow for all" was false, and SUMO's yellow was below the formula.
+- Fairness was the project's first rule, so the fix and the reruns were not
+  optional.
+- It mattered: the best RL run went from "beats actuated" to "ties actuated".
+  Small differences between controllers are fragile; report them with that
+  warning.
 
 </details>

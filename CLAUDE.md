@@ -46,11 +46,16 @@ interviews and graduate school applications. Therefore:
 | M2 Demand and calibration | **Done, approved 2026-12-30** (owner: "Start M3 now"). Calibration target NOT met | `scripts/m2_build_demand.py`; FDOT AADT downloaded |
 | M3 Baselines and metrics | **Done** (on the over-capacity peak scenario, D8) | `scripts/run_baselines.py`; fixed-time, actuated, max-pressure; 10 test seeds |
 | M4 Multi-agent RL | **Done** (same over-capacity scenario) | `scripts/m4_train_rl.py`, `scripts/m4_evaluate_rl.py`; 3 PPO runs; fixed-time still best; best RL run beats max-pressure, ties actuated (rerun in M5 with whole-second timing) |
-| M5 Stress tests | Not started | |
+| M5 Stress tests | **Done** | `scripts/m5_stress_tests.py`; 420 runs; overload ranking unchanged; light traffic: max-pressure best; priority helps only without gridlock. Event size is a PLACEHOLDER |
 | M6 Vision counting | Not started | Needs the owner's videos |
 | M7 Report, dashboard export, polish | Not started | Needs a sample of the dashboard's JSON |
 
-**Next action:** M5 (stress tests). On 2026-12-30 the owner said, in
+**Next action:** M6 (vision counting) needs the owner's intersection videos
+(4:30-5:30 pm at #14, #12, #18, #2); until they arrive, build the M6 code and
+test it on a short public or synthetic clip, clearly labelled. Also still
+needed from the owner: the event size (cars leaving Stetson after a big event,
+from which lots, over what time), the field walk, timing sheets, and a sample
+of the dashboard's JSON (M7). On 2026-12-30 the owner said, in
 Arabic, "keep going, don't ask my permission, and if the usage limit stops you,
 continue on your own when it comes back". So continue milestone by milestone
 without waiting for approval, but still do every end-of-milestone step (tests,
@@ -138,7 +143,7 @@ uv run --extra rl python scripts/m4_evaluate_rl.py        # M4: validation choic
 uv run --extra rl python scripts/m4_evaluate_rl.py --report-only  # rebuild M4 reports from CSVs
 uv run python scripts/m5_choose_light_demand.py          # M5: light level, validation seed (~10 min)
 uv run python scripts/m5_sumo_scale_check.py             # M5: what SUMO's --scale keeps (~4 min)
-uv run --extra rl python scripts/m5_stress_tests.py      # M5: 420 runs (~3.5 h, 4 cores)
+uv run --extra rl python scripts/m5_stress_tests.py      # M5: 420 runs (~2 h, 4 cores)
 uv run --extra rl python scripts/m5_stress_tests.py --report-only  # rebuild M5 reports
 uv run --extra rl python scripts/m5_stress_tests.py --quick        # M5: one light run (CI, 10 s)
 uv sync --extra vision                     # add vision dependencies (M6)
@@ -165,9 +170,9 @@ results/       committed tables and figures; results/raw/ is gitignored
                models/m4/run<N>/ checkpoints (25/50/75/100%), episodes.csv, settings.json
                m4_rl/       validation_runs.csv, selected_checkpoints.csv, runs.csv, summary.csv,
                             comparisons.csv, rl_results.png, learning_curves.png, summary.md
-               m5_stress/   runs.csv, emergency_vehicles.csv, summary.csv, stress_delay.png,
-                            emergency.png, summary.md, light_demand_probe.csv,
-                            sumo_scale_check.csv
+               m5_stress/   runs.csv, emergency_vehicles.csv, event_vehicles.csv, summary.csv,
+                            stress_delay.png, emergency.png, summary.md,
+                            light_demand_probe.csv, sumo_scale_check.csv
                raw/m2_demand/  candidates, sampled routes, provisional Webster tls, sim outputs
                raw/m3_baselines/ tripinfo, lanedata, statistics per run
 scripts/       one entry point per milestone: mN_<name>.py
@@ -355,7 +360,10 @@ tests/         pytest; conftest.py provides toy_scenario, tiny_osm_file (a hand-
     getNextTLS, running green may be cut, yellow/all-red never shortened, hold
     green up to 120 s, hand back (programs resume; Python controllers continue).
     EV delay is split into waiting to enter + time loss. Peak numbers reused
-    from M3/M4. 10 test seeds; 420 runs.
+    from M3/M4. 10 test seeds; 420 runs. The event table splits the event's own
+    vehicles from everyone else (`event_vehicles.csv`, read from raw tripinfo),
+    because a mean over both groups fell for a reason that had nothing to do
+    with the signals.
 
 ## Conventions
 

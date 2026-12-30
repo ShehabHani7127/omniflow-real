@@ -909,6 +909,21 @@ A test checks, for all three baselines on the toy intersection, that the
 layer makes emergency vehicles faster, never skips a yellow, never turns red
 into yellow, and changes nothing when no emergency vehicle is present.
 
+**Result (M5)** (`results/m5_stress/summary.md`, generated; 420 runs, 10 test
+seeds): under overload the ranking does not move: in the incident, event and
+emergency scenarios fixed-time stays best and the best RL run again beats
+max-pressure and ties actuated. In light traffic the ranking reverses:
+max-pressure, the worst in overload, is clearly best; fixed-time and actuated
+are level; the RL runs (trained only on overloaded traffic) end slightly
+behind them, run 2 clearly. The closure and the event *lower* some mean
+delays; the report shows why: the closure makes drivers on fixed routes
+choose again (a likely, untested reason), and the event's own vehicles skip
+the wait to enter while everyone else's delay does not change clearly (an
+event-split table, added for this). Emergency priority cannot help on the
+gridlocked peak (vehicles wait up to about 2,000 s just to enter; with
+fixed-time, priority costs everyone else about 28 s) but cuts emergency delay
+for every controller in light traffic, to 40-58 s.
+
 ---
 
 ## 10. Vision counting (M6) and dashboard export (M7) **[planned]**
