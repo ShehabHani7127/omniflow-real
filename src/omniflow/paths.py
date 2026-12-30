@@ -57,3 +57,10 @@ EMERGENCY_ROUTES = SCENARIO_DIR / "emergency.rou.xml"
 LIGHT_ROUTES = SCENARIO_DIR / "light.rou.xml"
 EVENT_SPEC = DATA_DIR / "events" / "stetson_event.csv"
 M5_RESULTS_DIR = RESULTS_DIR / "m5_stress"
+
+# Milestone 6: vision counting. Videos stay on the owner's computer (gitignored);
+# the counting lines per video, the hand tallies and the counts are committed.
+VIDEO_DIR = DATA_DIR / "videos"
+VIDEO_SETUP_DIR = DATA_DIR / "video_setup"
+HAND_TALLY_DIR = COUNTS_DIR / "hand_tally"
+M6_RESULTS_DIR = RESULTS_DIR / "m6_vision"

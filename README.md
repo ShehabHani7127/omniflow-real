@@ -4,13 +4,14 @@ AI traffic signal control for downtown DeLand, Florida: a SUMO digital twin of
 the Woodland Blvd (US 17-92) corridor, with multi-agent reinforcement learning
 compared fairly against fixed-time and actuated signal control.
 
-> **Status: milestones M0 to M5 are complete** (design; road network; traffic
+> **Status: milestones M0 to M6 are complete** (design; road network; traffic
 > demand; baseline controllers and metrics; multi-agent reinforcement
-> learning; stress tests). The demand is built from FDOT's published counts,
-> but it is **not yet calibrated**: the simulated network cannot carry FDOT's
-> design-hour traffic (see below). All peak results therefore describe a
-> heavily overloaded network, not normal peak traffic. Vehicle counting from
-> video (M6) needs the owner's videos.
+> learning; stress tests; vehicle counting from video). The demand is built
+> from FDOT's published counts, but it is **not yet calibrated**: the
+> simulated network cannot carry FDOT's design-hour traffic (see below). All
+> peak results therefore describe a heavily overloaded network, not normal
+> peak traffic. The video counting code is built and tested, but no DeLand
+> video has been counted yet: that needs the owner's videos.
 
 ## What this project will do
 
@@ -167,6 +168,41 @@ over-capacity peak; the light scenario is not calibrated. Emergency-vehicle
 delays, changes against the peak and an explanation are in
 [`results/m5_stress/summary.md`](results/m5_stress/summary.md).
 
+## Vehicle counting from video (M6)
+
+Turning-movement counts from an intersection video, in the same CSV format the
+M2 calibration reads:
+
+```
+video -> YOLO11n finds vehicles -> ByteTrack follows each one
+      -> counting lines: which leg it came from, which leg it left by
+      -> left / through / right / U-turn, summed per 15 minutes
+      -> data/counts/turning_movements.csv (after a hand-count check)
+```
+
+```bash
+uv sync --extra rl --extra vision
+uv run --extra rl --extra vision python scripts/m6_count_video.py track NAME
+uv run --extra rl --extra vision python scripts/m6_count_video.py count NAME
+```
+
+**No DeLand video has been counted yet, and the accuracy is not measured
+yet.** That needs the owner's videos and a hand count of 15 minutes of each
+(guides: [`data/videos/README.md`](data/videos/README.md),
+[`data/video_setup/README.md`](data/video_setup/README.md),
+[`data/counts/hand_tally/README.md`](data/counts/hand_tally/README.md)).
+Until then, two labelled checks show what works:
+
+* [`results/m6_vision/synthetic_check.md`](results/m6_vision/synthetic_check.md):
+  SUMO vehicle positions shown to a pretend camera, where the right movement
+  of every vehicle is known. It tests every step after detection, and finds
+  how far apart a track's positions may be before counting goes wrong.
+  (`uv run python scripts/m6_synthetic_check.py`, also run in CI.)
+* [`results/m6_vision/public_clip_demo.md`](results/m6_vision/public_clip_demo.md):
+  detection and tracking on a public parking-lot clip (not DeLand, not an
+  intersection): it shows the detector running end to end, and a tracking
+  error of the kind the counting report flags.
+
 ## Quickstart
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a
@@ -221,7 +257,7 @@ Silicon (macOS 15 or newer). There is no package for Intel Macs.
 | M3 | Baselines (fixed-time, actuated, max-pressure) and metrics | done (on the over-capacity scenario) |
 | M4 | Multi-agent reinforcement learning | done |
 | M5 | Stress tests | done (event size is a placeholder) |
-| M6 | Vehicle counting from video | not started |
+| M6 | Vehicle counting from video | done (code and checks; DeLand videos still to film) |
 | M7 | Report, dashboard export, polish | not started |
 
 ## Repository layout
@@ -270,8 +306,11 @@ uv sync --extra vision
 
 - This repository's code: MIT, see [`LICENSE`](LICENSE).
 - [Eclipse SUMO](https://eclipse.dev/sumo/), the traffic simulator: EPL-2.0.
-- The optional vision dependency `ultralytics` is AGPL-3.0. It is only
-  installed with `--extra vision`.
+- The optional vision dependency `ultralytics` and its YOLO11 weights are
+  AGPL-3.0. They are only installed with `--extra vision`, and only
+  `omniflow.vision.detect` uses them.
+- The demo clip in `scripts/m6_public_clip_demo.py` (downloaded, not
+  committed): Intel IoT Devkit sample videos, CC BY 4.0.
 - Traffic counts: Florida Department of Transportation, Transportation Data &
   Analytics Office (Florida Traffic Online).
 - Map data: © OpenStreetMap contributors, available under the

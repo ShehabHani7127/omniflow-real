@@ -226,6 +226,7 @@ __marimo__/
 # They stay on your laptop. Only the aggregated counts are committed.
 data/videos/*
 !data/videos/.gitkeep
+!data/videos/README.md
 
 # Raw simulator output and training logs: big, and fully regenerable by the
 # scripts. The small tables and figures in results/ ARE committed.

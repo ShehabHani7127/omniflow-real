@@ -36,6 +36,9 @@ rl = [
 ]
 vision = [
     "ultralytics>=8.4,<9",  # YOLO detector + ByteTrack tracker. NOTE: AGPL-3.0 licensed.
+    # ByteTrack's assignment solver. ultralytics would pip-install it on first use,
+    # outside the lockfile; omniflow.vision turns that auto-install off instead.
+    "lap>=0.5.12",
 ]
 
 [dependency-groups]

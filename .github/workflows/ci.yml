@@ -67,6 +67,11 @@ jobs:
       - name: M5 stress scenarios, quick check (rebuilds the scenario files)
         run: uv run python scripts/m5_stress_tests.py --quick
 
+      # M6: the video-counting logic, checked against SUMO's own answers
+      # (no video and no vision extra needed; about 15 seconds).
+      - name: M6 synthetic check of the counting logic
+        run: uv run python scripts/m6_synthetic_check.py
+
       # The rebuilds must reproduce every committed file exactly, on every
       # operating system. (PNG figures are not compared: fonts differ by OS.)
       # One exception: macOS's netconvert writes one coordinate on the network's
@@ -86,11 +91,14 @@ jobs:
           results/m2_demand/count_locations.csv
           results/m2_demand/calibration.csv
           results/m2_demand/summary.md
+          results/m6_vision/synthetic_check.csv
+          results/m6_vision/synthetic_check.md
 
-  # The RL extra pulls in PyTorch (several GB on Linux), so it gets one job of
-  # its own on one operating system instead of slowing down every job above.
+  # The RL and vision extras pull in PyTorch (several GB on Linux), so they get
+  # one job of their own on one operating system instead of slowing down every
+  # job above.
   rl:
-    name: RL extra, ubuntu-latest, Python 3.12
+    name: RL and vision extras, ubuntu-latest, Python 3.12
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -102,12 +110,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install the locked dependencies with the RL extra
-        run: uv sync --locked --extra rl
+      - name: Install the locked dependencies with the RL and vision extras
+        run: uv sync --locked --extra rl --extra vision
 
-      - name: RL tests (environment, PPO training, policy controller)
-        run: uv run --extra rl pytest tests/test_rl_core.py tests/test_rl_env.py
+      - name: RL and vision tests
+        run: >-
+          uv run --extra rl --extra vision pytest
+          tests/test_rl_core.py tests/test_rl_env.py tests/test_vision.py tests/test_vision_synthetic.py
 
       - name: M4 quick check (a committed policy on one test seed)
         if: hashFiles('results/m4_rl/selected_checkpoints.csv') != ''
-        run: uv run --extra rl python scripts/m4_evaluate_rl.py --quick
+        run: uv run --extra rl --extra vision python scripts/m4_evaluate_rl.py --quick
+
+      # Downloads the YOLO11n weights and a public clip, then detects and
+      # tracks vehicles in it. Its report is not compared with the committed
+      # one: detection runs in floating point on whatever CPU the runner has,
+      # and the report includes the processing speed.
+      - name: M6 detection and tracking on the public demo clip
+        run: uv run --extra rl --extra vision python scripts/m6_public_clip_demo.py

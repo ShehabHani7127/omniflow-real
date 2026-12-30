@@ -1575,3 +1575,257 @@ Was that worth it?**
   warning.
 
 </details>
+
+---
+
+## Milestone 6: counting cars in a video, and how to know if the count is right
+
+### 1. What was built
+
+A tool that turns an intersection video into turning-movement counts: how many
+vehicles came from each direction and turned left, went straight or turned
+right, per 15 minutes. These are exactly the counts M2 needed and did not have.
+
+```
+video -> YOLO11n finds vehicles in each frame (boxes)
+      -> ByteTrack links the boxes into one track per vehicle
+      -> counting lines: which leg it drove in from, which leg it left by
+      -> left / through / right / U-turn, per 15 minutes
+      -> data/counts/turning_movements.csv (after a hand-count check)
+```
+
+```bash
+uv sync --extra rl --extra vision                                    # once
+uv run python scripts/m6_synthetic_check.py                          # logic vs SUMO truth (15 s)
+uv run --extra rl --extra vision python scripts/m6_public_clip_demo.py  # detection on a public clip
+uv run --extra rl --extra vision python scripts/m6_count_video.py draw NAME --video FILE
+uv run --extra rl --extra vision python scripts/m6_count_video.py track NAME
+uv run --extra rl --extra vision python scripts/m6_count_video.py count NAME
+```
+
+| File | What it is |
+|------|------------|
+| `data/videos/README.md` | **Your filming guide**: where to stand, when, which settings |
+| `data/video_setup/README.md` | How to write a video's setup file (counting lines in pixels, start time) |
+| `data/counts/hand_tally/README.md` | How to count 15 minutes by hand, to measure the accuracy |
+| `src/omniflow/vision/` | One module per step (list in its `__init__.py`) |
+| `results/m6_vision/synthetic_check.md` | The counting logic against SUMO's own answers |
+| `results/m6_vision/public_clip_demo.md` | Detection and tracking on a public clip (not DeLand) |
+
+**What is not done:** no DeLand video has been counted, so the counts in
+`data/counts/turning_movements.csv` are still empty and the accuracy is
+unknown. That needs your videos and your hand counts.
+
+Read the code in this order: `vision/movements.py` (the heart: lines,
+crossings, turns), `vision/counting.py`, `vision/synthetic.py` (how it is
+tested), `vision/detect.py` (the only part that touches YOLO).
+
+### 2. Seven ideas you should be able to explain
+
+1. **Detection and tracking are two different jobs.** YOLO looks at one frame
+   at a time and draws boxes around vehicles; it has no idea that the car in
+   frame 100 is the car in frame 101. ByteTrack links boxes across frames,
+   mostly by how much they overlap from one frame to the next, and gives each
+   vehicle a track number. Counting needs both: a box tells you *there is a
+   car*, a track tells you *where that car went*.
+2. **The point that touches the road.** A vehicle's position is the bottom
+   middle of its box, not the box centre. The camera looks down at an angle,
+   so the centre of a tall truck floats "above" the road in the picture and
+   can sit on the wrong side of a counting line. The bottom of the box is
+   where the tyres are.
+3. **Which side of a line is a point on?** For a line from A to B and a point
+   P, the sign of the cross product (B - A) x (P - A) says left or right. A
+   track crosses the line between two positions when the sign changes *and*
+   the crossing point lies between A and B (`crossing_fraction`). One pixel
+   in the middle of the intersection (the "centre") tells "driving in" from
+   "driving out": in means moving to the centre's side.
+4. **Four lines give twelve movements.** One line per leg, across both
+   directions. The first line a track crosses going in is where it came from;
+   the last line it crosses going out is where it left. The turn follows
+   from the compass: legs in clockwise order N, E, S, W; one step clockwise
+   from where you came in is a left turn (from the north, driving south,
+   east is on your left), two steps is straight on, three is right, zero is
+   a U-turn.
+5. **Report, don't guess.** A track that drove in but was lost (hidden behind
+   a bus, or the video ended) is "entered only", and one that appeared inside
+   the intersection is "exited only". Neither is counted, and both are
+   listed in the summary. Guessing their movement would make the counts look
+   complete while hiding exactly the errors you need to see.
+6. **Test the logic where the answer is known.** In a real video nobody
+   knows the right answer. In SUMO, every vehicle's route is known. So the
+   synthetic check feeds SUMO vehicle positions through a pretend camera
+   (turned 20 degrees, with perspective, optionally with random wobble) into
+   the same counting code, and compares with the truth. That tests every
+   step *after* detection. It says nothing about YOLO.
+7. **Errors must not cancel.** If the video misses 5 left turns and counts 5
+   extra through movements, the total is perfect and both movements are
+   wrong. The accuracy measure adds up the *absolute* differences per
+   movement and divides by the hand total (weighted absolute percentage
+   error), so those 10 mistakes show up as 10.
+
+### 3. Design decisions and why
+
+| Decision | Why |
+|----------|-----|
+| YOLO11n, the smallest model, 640 pixels | It has to run on your laptop's CPU. A bigger model is more accurate but several times slower |
+| About 10 frames per second processed | The synthetic check is exact with one position every 2 s, so 10 per second is a wide margin; ByteTrack also needs small steps, because it links boxes that overlap between frames |
+| One line per leg plus a centre pixel | Four lines for twelve movements, and a setup file you can write by hand in five minutes |
+| A vehicle counts in the 15 minutes in which it crossed its approach line | That is when it used the intersection; the hand tally uses the same rule (crossing the stop line) |
+| Movements the network does not have go to their own file | A left turn at #14 (where OSM allows only straight on) means either the network or the tracker is wrong; it must be looked at, not merged |
+| `--merge` needs the whole hour and passes the M2 reader first | A half-hour count or a broken file must never reach the calibration |
+| Tracks saved to a file | Detection of an hour of video takes a long time on a CPU (measure yours with `track --max-seconds 60`); counting takes a second. Changing a line should not mean running YOLO again |
+| ultralytics imported only in `detect.py`, with auto-install and analytics off | It is AGPL-licensed, and by default it installs missing packages and sends usage statistics. Nothing else in the project should depend on it or be surprised by it |
+| Videos and frames never committed | They show faces and licence plates. Only numbers leave your laptop |
+
+### 4. The hardest problem: when do the counts silently go wrong?
+
+The counting code passed every test with one position per second. The
+question was how far that holds. So `scripts/m6_synthetic_check.py` runs a
+grid: 1, 2, 3 and 4 seconds between positions, with 0, 5 and 10 pixels of
+random wobble, on three seeds (933 vehicles).
+
+From 1 to 2 s, every vehicle was counted with the right movement, wobble or
+not. At 3 s, 84 of 933 were not counted (849 correct, none wrong without
+wobble). At 4 s, 610 correct. Why? A car at 14 m/s covers 42 m in 3 s, and
+the counting lines were 25 m from the centre while the picture reached
+60 m from it: 35 m of road beyond each line. Between two
+positions the car can drive from inside the intersection to outside the
+picture, so its exit is never seen. The rule that came out of it: the road
+visible beyond each line must be longer than speed x time between positions.
+With real video at 10 positions per second that is 1.4 m: tiny, but it is
+also why the filming guide asks for a car length of road beyond every stop
+line, since detection is weakest at the picture's edge.
+
+The second finding is the important one: **with long gaps and wobble
+together, a few vehicles were counted with the wrong movement** (20 of 933 at
+4 s and 10 px). A wrong count is worse than a missing one, because nothing
+flags it. That is why the tool processes 10 frames per second although 0.5
+would do in the noise-free case.
+
+A smaller bug on the way: the first synthetic run found no vehicles at all.
+netconvert shifts a network's coordinates so they start near zero, so the
+junction was not at (0, 0). Measuring every position relative to the
+junction's own coordinates fixed it. Never assume where the origin is.
+
+### 5. The results, and what they mean
+
+**Synthetic check** (`results/m6_vision/synthetic_check.md`): the counting
+logic is exact on all 12 movements whenever a track has a position at least
+every 2 s, and it reports, rather than guesses, the vehicles it cannot
+follow. CI reruns it on Windows, macOS and Linux and checks the result does
+not change.
+
+**Public clip** (`results/m6_vision/public_clip_demo.md`): I could not find a
+public video of an intersection that the cloud machine could download, so
+the demo uses a 54-second clip of a parking lot from Intel's sample videos
+(CC BY 4.0). It found 3 vehicle tracks. Tracks 10 and 11 are the same light
+blue car (the frames show one car from 44.5 s to 48 s): ByteTrack gave it a
+new number halfway, and YOLO called it a car in some frames and a truck in
+others. At an intersection, counting would see "entered only" plus "exited
+only" and count nothing. This is exactly the error the hand tally is there
+to measure.
+
+**Accuracy: not measured.** Nothing in this milestone says how well the tool
+counts at a DeLand intersection. Published numbers for YOLO-based counters
+vary a lot with camera height, angle, lighting and traffic; your own hand
+count is the only number that applies to your videos.
+
+### 6. Try it yourself (about 20 minutes)
+
+In Windows PowerShell, from the repository folder:
+
+```powershell
+uv sync --extra rl --extra vision
+uv run python scripts/m6_synthetic_check.py
+uv run --extra rl --extra vision pytest tests/test_vision.py tests/test_vision_synthetic.py
+uv run --extra rl --extra vision python scripts/m6_public_clip_demo.py
+```
+
+1. Open `results/m6_vision/synthetic_check.md`. Find the first row where a
+   vehicle is counted *wrongly*. Explain to yourself why wobble matters only
+   when positions are far apart.
+2. In `tests/test_vision.py`, find `test_a_left_turn_from_the_north`.
+   Change the last three points to `(80, 105), (50, 105), (20, 105)`, so the
+   car leaves to the west. Predict the new movement before you run the test,
+   then fix the expected values in the `assert` line.
+3. Open `results/m6_vision/public_clip_demo.md` and compare the processing
+   speed with your laptop's: that tells you how long an hour of your video
+   will take.
+4. Then film one intersection (guide: `data/videos/README.md`).
+
+### 7. Five interview questions
+
+**Q1. How does your system decide which way a vehicle turned?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- YOLO finds vehicles per frame, ByteTrack links them into tracks; the
+  position is the bottom middle of the box (where it touches the road).
+- One counting line per leg plus a centre point; a cross-product sign test
+  finds when a track crosses a line and in which direction.
+- First line crossed going in = where it came from; last line crossed going
+  out = where it left; the compass step gives left, through, right or U-turn.
+
+</details>
+
+**Q2. You have no ground truth for your own videos. How do you know the
+counts are right?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- Two separate checks for two separate error sources.
+- The logic (lines, turns, intervals) is tested on SUMO tracks where every
+  vehicle's movement is known: exact up to 2 s between positions.
+- Detection and tracking are measured against a 15-minute hand count of the
+  same video, with an error measure where mistakes cannot cancel (weighted
+  absolute percentage error). Only that number goes in the README.
+
+</details>
+
+**Q3. What happens when the tracker loses a vehicle, and why don't you just
+guess its movement?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- It is reported as "entered only" or "exited only" and not counted.
+- A guess (say, "most cars go straight") would make the counts look complete
+  and push every unknown vehicle into one movement: a bias you cannot see.
+- The demo shows the real case: one car got two track numbers (an ID
+  switch). The number of incomplete tracks is a warning light in every
+  summary.
+
+</details>
+
+**Q4. Why process 10 frames per second, not every frame and not 1 per
+second?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- Every frame (30 per second) triples the detection work on a CPU for
+  almost no gain.
+- The counting logic alone is fine at 1 position every 2 s, but ByteTrack
+  links boxes by overlap between frames: big jumps cause ID switches.
+- With long gaps plus position noise, the synthetic check counted some
+  vehicles with the *wrong* movement, which is worse than missing them.
+  10 per second keeps a wide safety margin.
+
+</details>
+
+**Q5. Your repository is MIT-licensed but the detector is AGPL. And videos
+show people. How did you handle both?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- ultralytics is an optional extra, imported in exactly one module; nothing
+  else depends on it, and auto-install and analytics are switched off.
+- That is fine for an open research project; commercial use would need a
+  licence review (a flag, not legal advice).
+- Videos and frames stay on the laptop (gitignored); only counts and
+  per-track movements are committed: data minimisation.
+
+</details>

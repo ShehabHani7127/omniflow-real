@@ -926,23 +926,58 @@ for every controller in light traffic, to 40-58 s.
 
 ---
 
-## 10. Vision counting (M6) and dashboard export (M7) **[planned]**
+## 10. Vision counting (M6) and dashboard export (M7) **[vision built in M6; export planned]**
 
 ### 10.1 Vision
 
 ```
-video -> YOLO detects vehicles in each frame
-      -> ByteTrack links detections into one track per vehicle
-      -> a track that crosses entry line A and then exit line B is one "A to B" movement
-      -> movements are summed per 15 minutes
-      -> CSV in the same format as data/counts/ (M2)
+video -> YOLO11n finds cars, motorcycles, buses, trucks in about 10 frames per second
+      -> ByteTrack links the boxes into one track per vehicle
+      -> position = bottom middle of the box (where the vehicle touches the road)
+      -> first line crossed going in = approach; last line crossed going out = exit
+      -> approach + exit = left / through / right / U-turn
+      -> summed per 15 minutes, by the time the vehicle crossed its approach line
+      -> CSV rows in the format of data/counts/turning_movements.csv (M2)
 ```
 
-- Counting lines are defined per video in a small file (two points per line).
-- **Accuracy check.** You count a 10–15 minute stretch by hand using a tally
-  sheet. A script compares the hand count with the automatic count per
-  movement. The accuracy stated in the README comes from that script.
-- Running on a laptop CPU: a small YOLO model, with frames skipped if needed.
+**[verified]** Built in `omniflow.vision` (one module per step) and
+`scripts/m6_count_video.py` (steps `draw`, `track`, `count`, `count --merge`).
+
+- **Setup file per video** (`data/video_setup/<name>.json`, committed): the
+  signal number, the date, the time of day of the first frame, one counting
+  line per leg (two pixel points) and one pixel inside the intersection. That
+  pixel tells "in" from "out" on every line. Legs are compass names, as in the
+  count CSV.
+- **Incomplete tracks are reported, never guessed.** A track that entered but
+  was lost (or the video ended), or appeared only inside the intersection,
+  is listed in the summary and not counted. Guessing would hide detection
+  errors in the counts.
+- **Movements the network does not have** (for example a left turn at #14,
+  where OSM allows only straight-on) are written to a separate file and never
+  merged: either the network is wrong (a field-check item) or the tracker is.
+- **Merging** into `data/counts/turning_movements.csv` needs all four
+  15-minute intervals of the modelled hour, keeps the hold-out flags already
+  in the file, and is checked by the M2 reader before the file is replaced.
+- **Synthetic check [verified]** (`scripts/m6_synthetic_check.py`, rerun in
+  CI): SUMO vehicle positions on the toy intersection, shown to a pretend
+  camera (turned 20 degrees, with perspective), with the true movement of
+  every vehicle known. It tests every step after detection. It cannot test
+  detection or tracking.
+- **Accuracy check [planned: needs your video].** You count 15 minutes by
+  hand (`data/counts/hand_tally/`); `count` compares per movement and window
+  and reports the weighted absolute percentage error (total |automatic - hand|
+  over the hand total). The accuracy stated in the README comes from that
+  comparison only.
+- **Laptop CPU:** the nano model at 640 pixels, about 10 frames per second
+  processed (every 3rd frame of a 30 fps video). `track --max-seconds 60`
+  measures the speed on the owner's computer before a full run.
+- **Privacy:** videos and any frame from them stay in gitignored folders
+  (`data/videos/`, `results/raw/`). Only counts, per-track movements (track
+  number, movement, time) and summaries are committed.
+- **Isolation of ultralytics:** imported only inside `omniflow.vision.detect`,
+  with automatic `pip install` and usage analytics switched off and its
+  settings kept in `results/raw/`; `lap` (needed by ByteTrack) is in the
+  lockfile instead.
 - **Licence [verified].** The `ultralytics` package is AGPL-3.0, a strong
   copyleft licence; this repository is MIT. Vision is therefore an optional
   install, isolated in `omniflow.vision`, and nothing else depends on it. That
@@ -1017,7 +1052,7 @@ counts and the same mean queues on all three operating systems.
 | R8 | `sumo-rl` is unmaintained and already partly broken with current libraries **[verified]**. | Could block M4. | Use only its working core, behind our adapter; replacement plan in 6.4; versions locked. |
 | R9 | Your laptop is not supported by the SUMO wheel. **[verified]** on PyPI: SUMO 1.28.0 wheels exist for Windows x64, Linux x64/ARM, and macOS on Apple Silicon with macOS 15 or newer. There is none for Intel Macs. | You could not run the project locally. | Tell me your laptop's OS and chip (section 13). Fallbacks exist but need testing: SUMO 1.27.1 has a wheel for macOS 14 on Apple Silicon; an Intel Mac would need a separately installed SUMO, or the cloud session. |
 | R10 | PyTorch download size on Linux: the PyPI build bundles GPU libraries (**[verified]**: about 6 GB for the RL environment). macOS and Windows builds are much smaller. | Slow first install on Linux. | Acceptable; a CPU-only index can be configured later if needed. |
-| R11 | Some hosts are unreachable from the Claude cloud session. With Full network access (2026-11-11) the OSM API and PyPI work, Overpass does not **[verified]**. | Later downloads (model weights in M6) may fail. | The M1 snapshot is committed, so nobody needs to download it again; for others, run one command on your laptop and commit the file. |
+| R11 | Some hosts are unreachable from the Claude cloud session. With Full network access (2026-11-11) the OSM API and PyPI work, Overpass does not **[verified]**. | Later downloads may fail. (M6, 2026-12-30: the YOLO11n weights from GitHub's ultralytics/assets release and the demo clip from raw.githubusercontent.com downloaded fine **[verified]**.) | The M1 snapshot is committed, so nobody needs to download it again; for others, run one command on your laptop and commit the file. |
 | R12 | Simulation is not reality: default driver model, no pedestrians, no parking manoeuvres. | Results are about the simulation. | Calibrate volumes; state limits clearly; never promise real-world savings. |
 | R13 | Vision counts are inaccurate (occlusion, camera angle, night). | Bad counts give a bad calibration. | Hand-count check with reported error; filming guide. |
 | R14 | Videos contain faces and licence plates. | Privacy. | Videos never leave your laptop; only counts are committed. |
@@ -1048,8 +1083,9 @@ Nothing here is needed before M1. Items 1–3 are needed for M2.
    the station ID, the year, AADT, and the K, D and T factors. M2 provides a
    CSV template with exact instructions.
 2. **Your own turning-movement counts.** Video of the key intersections during
-   the chosen hour. M6 provides a filming guide (where to stand, how long,
-   which resolution). Start with Woodland at New York Ave.
+   the chosen hour. The filming guide (where to stand, how long, which
+   resolution) is `data/videos/README.md` (written in M6). Start with
+   Woodland at New York Ave.
 3. **Signal timing sheets (optional, very valuable).** A public-records
    request to whoever maintains the signals. **[check]** According to Volusia
    County's website, the county's Traffic Engineering signal shop maintains

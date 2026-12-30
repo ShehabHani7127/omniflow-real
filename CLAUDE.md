@@ -47,15 +47,18 @@ interviews and graduate school applications. Therefore:
 | M3 Baselines and metrics | **Done** (on the over-capacity peak scenario, D8) | `scripts/run_baselines.py`; fixed-time, actuated, max-pressure; 10 test seeds |
 | M4 Multi-agent RL | **Done** (same over-capacity scenario) | `scripts/m4_train_rl.py`, `scripts/m4_evaluate_rl.py`; 3 PPO runs; fixed-time still best; best RL run beats max-pressure, ties actuated (rerun in M5 with whole-second timing) |
 | M5 Stress tests | **Done** | `scripts/m5_stress_tests.py`; 420 runs; overload ranking unchanged; light traffic: max-pressure best; priority helps only without gridlock. Event size is a PLACEHOLDER |
-| M6 Vision counting | Not started | Needs the owner's videos |
+| M6 Vision counting | **Done** (code and checks; no DeLand video counted yet) | `scripts/m6_count_video.py`; synthetic check exact up to 2 s between positions; accuracy NOT measured (needs video + hand tally) |
 | M7 Report, dashboard export, polish | Not started | Needs a sample of the dashboard's JSON |
 
-**Next action:** M6 (vision counting) needs the owner's intersection videos
-(4:30-5:30 pm at #14, #12, #18, #2); until they arrive, build the M6 code and
-test it on a short public or synthetic clip, clearly labelled. Also still
-needed from the owner: the event size (cars leaving Stetson after a big event,
-from which lots, over what time), the field walk, timing sheets, and a sample
-of the dashboard's JSON (M7). On 2026-12-30 the owner said, in
+**Next action:** M7 (report, dashboard export, polish). It needs a sample of
+the dashboard's JSON; without one, build a documented, versioned export and
+label its format provisional. Still needed from the owner: intersection videos
+(4:30-5:30 pm at #14, #12, #18, #2; guide `data/videos/README.md`) with a
+15-minute hand tally each, the event size (cars leaving Stetson after a big
+event, from which lots, over what time), the field walk and timing sheets.
+When a video arrives: setup file, `m6_count_video.py draw/track/count`,
+compare with the hand tally, `count --merge`, then rerun M2 and everything
+after it. On 2026-12-30 the owner said, in
 Arabic, "keep going, don't ask my permission, and if the usage limit stops you,
 continue on your own when it comes back". So continue milestone by milestone
 without waiting for approval, but still do every end-of-milestone step (tests,
@@ -135,8 +138,8 @@ uv run python scripts/run_baselines.py     # M3: plans + 3 baselines x 10 test s
 uv run python scripts/run_baselines.py --quick  # M3: one seed, no reports (CI, ~3 min)
 uv run sumo-gui -n network/deland.net.xml  # look at the network
 uv sync --extra rl                         # add RL dependencies (M4+)
-uv run --extra rl pytest                   # ALWAYS pass --extra rl once it is installed:
-                                           # plain `uv run` re-syncs and REMOVES PyTorch
+uv run --extra rl --extra vision pytest    # ALWAYS pass every installed extra: plain `uv run`
+                                           # re-syncs and REMOVES PyTorch (and ultralytics)
 uv run --extra rl python scripts/m4_train_rl.py --run 0   # M4: one training run (~28 min)
 uv run --extra rl python scripts/m4_evaluate_rl.py        # M4: validation choice + test (~70 min)
 uv run --extra rl python scripts/m4_evaluate_rl.py --report-only  # rebuild M4 reports from CSVs
@@ -145,7 +148,14 @@ uv run python scripts/m5_sumo_scale_check.py             # M5: what SUMO's --sca
 uv run --extra rl python scripts/m5_stress_tests.py      # M5: 420 runs (~2 h, 4 cores)
 uv run --extra rl python scripts/m5_stress_tests.py --report-only  # rebuild M5 reports
 uv run --extra rl python scripts/m5_stress_tests.py --quick        # M5: one light run (CI, 10 s)
-uv sync --extra vision                     # add vision dependencies (M6)
+uv sync --extra rl --extra vision          # add vision dependencies (M6). Once both extras are
+                                           # installed, ALWAYS pass both: `--extra rl` alone
+                                           # REMOVES ultralytics, plain `uv run` removes both
+uv run python scripts/m6_synthetic_check.py              # M6: counting logic vs SUMO truth (15 s, CI)
+uv run --extra rl --extra vision python scripts/m6_count_video.py draw NAME --video FILE  # pixel grid
+uv run --extra rl --extra vision python scripts/m6_count_video.py track NAME   # YOLO + ByteTrack
+uv run --extra rl --extra vision python scripts/m6_count_video.py count NAME [--merge]
+uv run --extra rl --extra vision python scripts/m6_public_clip_demo.py  # labelled public-clip demo
 ```
 
 ## Repository map
@@ -155,8 +165,10 @@ DESIGN.md      the plan: architecture, metrics, protocol, risks, open questions
 LEARNING.md    one teaching section per milestone, for the owner
 README.md      quickstart now; results and reproduction commands in M7
 REPORT.md      research-style report (created in M7)
-data/          real-world inputs: osm/, counts/, videos/ (videos are gitignored),
-               events/stetson_event.csv (M5 event size: PLACEHOLDER)
+data/          real-world inputs: osm/, counts/, videos/ (videos are gitignored; the filming
+               guide videos/README.md is committed), video_setup/<name>.json (counting lines),
+               counts/hand_tally/<name>.csv (owner's hand counts), events/stetson_event.csv
+               (M5 event size: PLACEHOLDER)
 network/       deland.net.xml (generated), config/ (speed defaults), patches/ (evidence-based fixes),
                demand/peak.rou.xml (M2), tls/fixed_time.add.xml + actuated.add.xml (M3, generated),
                scenarios/ incident.add.xml, event.rou.xml, emergency.rou.xml, light.rou.xml (M5)
@@ -172,6 +184,11 @@ results/       committed tables and figures; results/raw/ is gitignored
                m5_stress/   runs.csv, emergency_vehicles.csv, event_vehicles.csv, summary.csv,
                             stress_delay.png, emergency.png, summary.md,
                             light_demand_probe.csv, sumo_scale_check.csv
+               m6_vision/   synthetic_check.csv/.md (CI-checked), public_clip_demo.md,
+                            <name>/ counts.csv, not_in_network.csv, movements.csv, summary.md,
+                            accuracy.csv (per counted video, once videos exist)
+               raw/m6_vision/ models/yolo11n.pt, ultralytics_settings/, <name>/tracks.csv +
+                            tracks.json, setup_check.png (frames: never commit), public_clip/
                raw/m2_demand/  candidates, sampled routes, provisional Webster tls, sim outputs
                raw/m3_baselines/ tripinfo, lanedata, statistics per run
 scripts/       one entry point per milestone: mN_<name>.py
@@ -197,6 +214,11 @@ src/omniflow/  network/ demand/ control/ rl/ vision/ metrics/ export/  (one stag
                               along Woodland, exact light demand, light-level rule),
                               report.py (emergency trips, tables, figures, summary)
                control/priority.py  EmergencyPriority: shared emergency-vehicle layer
+               vision/        video_setup.py (JSON: lines, centre, clock), detect.py (the ONLY
+                              ultralytics import; draw_setup), tracks.py (CSV), movements.py
+                              (crossings -> movement or incomplete), counting.py (15-min rows,
+                              merge), accuracy.py (hand tally, WAPE), report.py, synthetic.py
+                              (SUMO tracks through a pretend camera, true movements known)
                demand/        fdot.py (FTO download/read), locations.py (match counts),
                               counts.py (turning CSV rules), routes.py (randomTrips,
                               routeSampler, flows), simulate.py (runs, passages, teleports),
@@ -364,6 +386,25 @@ tests/         pytest; conftest.py provides toy_scenario, tiny_osm_file (a hand-
     because a mean over both groups fell for a reason that had nothing to do
     with the signals.
 
+33. **Vision counting (M6)**: YOLO11n (ultralytics 8.4, AGPL, only in
+    `vision/detect.py`) + ByteTrack, classes car/motorcycle/bus/truck, conf
+    0.25, imgsz 640, about 10 processed frames per second (stride
+    round(fps/10)). Position = bottom middle of the box. One counting line per
+    leg plus a centre pixel (`data/video_setup/<name>.json`); approach = first
+    inward crossing, exit = last outward crossing after it; turn from the
+    compass step. Incomplete tracks are reported, never guessed; movements the
+    network lacks go to `not_in_network.csv`, never merged. Counted in the
+    15-min interval in which the approach line was crossed; only fully covered
+    intervals; `--merge` needs all 4 and passes `read_turning_counts` first.
+    Synthetic check (toy network, camera turned 20 deg with perspective,
+    lines 25 m out, view 60 m): exact with positions every 1-2 s even with
+    10 px noise; breaks from 3 s (vehicles leave the view between positions).
+    Accuracy only from the owner's hand tally (WAPE). Before importing
+    ultralytics: YOLO_AUTOINSTALL=false, YOLO_CONFIG_DIR -> results/raw/;
+    then settings sync False. Public demo clip: Intel sample-videos
+    person-bicycle-car-detection.mp4 (CC BY 4.0, SHA-256 pinned), a parking
+    lot, so it demonstrates detection/tracking only.
+
 ## Conventions
 
 - **Code:** small modules, type hints and Google-style docstrings everywhere
@@ -505,3 +546,13 @@ Found by web search on 2026-11-11; the pages could not be opened directly.
   peak that can be half an hour.
 - With 4 workers each M3 run takes about 2-3 minutes of CPU; the 30-run grid
   takes about 18-20 minutes. Do not run other simulations at the same time.
+- **Importing ultralytics directly** (not through `omniflow.vision.detect`)
+  writes `~/.config/Ultralytics/settings.json` and leaves analytics ("sync")
+  and automatic `pip install` on. ByteTrack needs `lap`; without it in the
+  lockfile, ultralytics would pip-install it silently.
+- The session's GitHub proxy refuses `github.com/<owner>/<repo>/raw/...` for
+  repositories not attached to the session; `raw.githubusercontent.com` works.
+  Wikimedia Commons' API answered HTTP 429 to the container (2026-12-30).
+- Intel's sample-videos clips (`car-detection.mp4`,
+  `person-bicycle-car-detection.mp4`) show a parking lot, not an
+  intersection: fine for a detection demo, useless for turning counts.
