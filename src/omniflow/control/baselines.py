@@ -34,6 +34,7 @@ from omniflow.control.signal_plan import (
     write_fixed_time_programs,
 )
 from omniflow.network.inventory import read_signal_inventory
+from omniflow.rl.core import SignalAgents
 from omniflow.runner import ControllerFactory, SignalWatch
 from omniflow.sumo_tools import sumo_version
 
@@ -123,6 +124,14 @@ def make_max_pressure_controller(net_file: Path) -> Controller:
     incoming = {lane for t in timings.values() for lane in t.lane_of_link if lane}
     outgoing = {lane for t in timings.values() for lane in t.out_lane_of_link if lane}
     return MaxPressureController(timings, build_sensing_zones(net_file, incoming, outgoing))
+
+
+def build_signal_agents(net_file: Path) -> SignalAgents:
+    """The RL agents of a network: shared timing and the same 100 m sensing zones."""
+    timings = read_signal_timings(net_file)
+    incoming = {lane for t in timings.values() for lane in t.lane_of_link if lane}
+    outgoing = {lane for t in timings.values() for lane in t.out_lane_of_link if lane}
+    return SignalAgents(timings, build_sensing_zones(net_file, incoming, outgoing))
 
 
 def controller_factories(

@@ -78,3 +78,28 @@ jobs:
           results/m2_demand/count_locations.csv
           results/m2_demand/calibration.csv
           results/m2_demand/summary.md
+
+  # The RL extra pulls in PyTorch (several GB on Linux), so it gets one job of
+  # its own on one operating system instead of slowing down every job above.
+  rl:
+    name: RL extra, ubuntu-latest, Python 3.12
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+
+      - name: Install the locked dependencies with the RL extra
+        run: uv sync --locked --extra rl
+
+      - name: RL tests (environment, PPO training, policy controller)
+        run: uv run --extra rl pytest tests/test_rl_core.py tests/test_rl_env.py
+
+      - name: M4 quick check (a committed policy on one test seed)
+        if: hashFiles('results/m4_rl/selected_checkpoints.csv') != ''
+        run: uv run --extra rl python scripts/m4_evaluate_rl.py --quick

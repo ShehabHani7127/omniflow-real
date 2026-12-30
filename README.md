@@ -104,6 +104,28 @@ vehicles never finish and these delays are lower bounds. The explanation of
 the ranking, the paired comparisons and the health of every run are in
 [`results/m3_baselines/summary.md`](results/m3_baselines/summary.md).
 
+## Reinforcement learning (M4)
+
+One agent per signal, all sharing one neural network trained with PPO. Every
+5 seconds each agent keeps its green or switches to the next phase, under the
+same rules as the baselines (phases, yellow, all-red, minimum and maximum
+green) and with the same 100 m sensing range as max-pressure. Training uses
+its own seeds and a fixed budget; the validation seeds choose each run's
+checkpoint; the test seeds are used once.
+
+```bash
+uv sync --extra rl
+uv run --extra rl python scripts/m4_train_rl.py --run 0
+uv run --extra rl python scripts/m4_evaluate_rl.py
+```
+
+<!-- begin:m4-results -->
+<!-- end:m4-results -->
+
+**Read with care:** the same over-capacity scenario as M3. Learning curves,
+the chosen checkpoints, paired comparisons and an explanation are in
+[`results/m4_rl/summary.md`](results/m4_rl/summary.md).
+
 ## Quickstart
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a

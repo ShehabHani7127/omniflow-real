@@ -1447,7 +1447,6 @@ dependencies = [
 [package.optional-dependencies]
 rl = [
     { name = "stable-baselines3" },
-    { name = "sumo-rl" },
 ]
 vision = [
     { name = "ultralytics" },
@@ -1469,7 +1468,6 @@ requires-dist = [
     { name = "pyproj", specifier = ">=3.7" },
     { name = "scipy", specifier = ">=1.16" },
     { name = "stable-baselines3", marker = "extra == 'rl'", specifier = "==2.9.2" },
-    { name = "sumo-rl", marker = "extra == 'rl'", specifier = "==1.4.5" },
     { name = "sumolib", specifier = "==1.28.0" },
     { name = "traci", specifier = "==1.28.0" },
     { name = "ultralytics", marker = "extra == 'vision'", specifier = ">=8.4,<9" },
@@ -1580,21 +1578,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/4b/1a/01d622913e6a65d447eb9a42d1ed71d2a50c4244de24091128aaab023875/pandas-3.1.1-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:daf86c882e376ae2a8a459b2f769258d2b6d75e09f6327440cf6eb8d425c5ceb", size = 12913291, upload-time = "2026-11-04T15:07:54.651Z" },
     { url = "https://files.pythonhosted.org/packages/69/73/76b46776b10c6ff7c2037e3748eeb713df8391a34b7768efa81a08c2a77a/pandas-3.1.1-cp315-cp315t-win_amd64.whl", hash = "sha256:f89fb8e88cc5791995cc076c526eac605adc157b6ac6cc619a33ddd0b8bf5871", size = 11273592, upload-time = "2026-11-04T15:07:57.141Z" },
     { url = "https://files.pythonhosted.org/packages/08/ab/cce173d73200410f06306a89dbbb5f2125bd64f66ca5eff393d53d813288/pandas-3.1.1-cp315-cp315t-win_arm64.whl", hash = "sha256:4e6f9a3036fc6a40c5ba00efe4092a45844212bdb6a63eda4ad5a5a4c8da45eb", size = 10604158, upload-time = "2026-11-04T15:07:59.733Z" },
-]
-
-[[package]]
-name = "pettingzoo"
-version = "1.27.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "gymnasium" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/e5/14/2c089f488135e699db7d473490b6ceb84df5b470b4bc64f435d9b42041e9/pettingzoo-1.27.0.tar.gz", hash = "sha256:d61210fff2ba59f54e191796dc8b16b37d201137b28882f4c96dd7121a749033", size = 472105, upload-time = "2026-08-13T18:02:41.809Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/7b/1f/ff1bebbe1fc168b6435b482a34d9757249c9da1b14ebc61868cc19998cca/pettingzoo-1.27.0-py3-none-any.whl", hash = "sha256:075a6ab7c32d32d9a674f1af395010198bf09c172341aa38fa5415461601ac61", size = 668492, upload-time = "2026-08-13T18:02:40.528Z" },
 ]
 
 [[package]]
@@ -2175,25 +2158,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/35/69/5272a2b8a88034fe2adea6869a04eb555695f257292c68593dd6226f5e01/sumo_data-1.28.0-py3-none-any.whl", hash = "sha256:1f934259d328ed42d12ae0852bae654c79457debbf68b51406aa817c2088b037", size = 16345159, upload-time = "2026-10-08T09:33:18.063Z" },
     { url = "https://files.pythonhosted.org/packages/d5/95/8c5650c55da61caab4282bceec8a2c475a57ffb1fa6672799161464dbf22/sumo_data-1.28.0-py3-none-macosx_15_0_arm64.whl", hash = "sha256:6d488fba4f9f0398964dae165c32a21545a1cde71cde1755cca0ab398ec6a8f6", size = 120801605, upload-time = "2026-10-08T09:33:28.388Z" },
     { url = "https://files.pythonhosted.org/packages/9c/44/28876275739735594db402e23ff9d190fee6d30634e77ba47fe476135b30/sumo_data-1.28.0-py3-none-win_amd64.whl", hash = "sha256:48120c1b0174fe7af69a5711d936fc4d3b6d41f28e48326602d7d6d6b6efcc42", size = 116048875, upload-time = "2026-10-08T09:33:34.732Z" },
-]
-
-[[package]]
-name = "sumo-rl"
-version = "1.4.5"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "gymnasium" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "pandas" },
-    { name = "pettingzoo" },
-    { name = "pillow" },
-    { name = "sumolib" },
-    { name = "traci" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/e9/76/892e7b2e314887f21958a9c5b215c689a2e50cc134e49ec6654efef66751/sumo_rl-1.4.5.tar.gz", hash = "sha256:230979fb77969a76839cd36027db2ac1aea0e2a41d9b38000f592287c3d12c11", size = 1092820, upload-time = "2024-05-07T14:51:35.294Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/3e/d3/0cf60a0398f14d508b5bc8b80ab0dac73c6fd3a14a8751b37f6c19d27c30/sumo_rl-1.4.5-py3-none-any.whl", hash = "sha256:322d090e6a66d97cc9b265c0b6fa092687bc6b35965fe5f53f678878d1987660", size = 1145381, upload-time = "2024-05-07T14:51:30.372Z" },
 ]
 
 [[package]]

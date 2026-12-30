@@ -23,6 +23,9 @@ from types import ModuleType
 
 import sumolib
 
+#: A vehicle counts as halted below this speed (m/s), as in SUMO's own outputs.
+HALTING_SPEED_MS = 0.1
+
 #: How far from the stop line a controller can see (m): about one downtown
 #: block (the downtown Woodland signals are roughly 100 m apart), and a range
 #: a camera mounted at the intersection can plausibly cover.
@@ -95,6 +98,29 @@ def downstream_zone(net: sumolib.net.Net, lane_id: str, range_m: float) -> tuple
     return tuple(segments)
 
 
+def zone_length(zone: tuple[Segment, ...]) -> float:
+    """Total road length covered by a zone (m), adding up all branches."""
+    return sum(segment.end_m - segment.start_m for segment in zone)
+
+
+def merge_zones(zones: list[tuple[Segment, ...]]) -> tuple[Segment, ...]:
+    """Combine zones into one, counting every stretch of road once.
+
+    Two incoming lanes are often fed by the same lane upstream (a turn pocket
+    and a through lane both start from one lane). Counting the vehicles of
+    each zone separately would count that shared lane twice.
+    """
+    spans: dict[str, tuple[float, float, bool]] = {}
+    for zone in zones:
+        for segment in zone:
+            start, end, whole = segment.start_m, segment.end_m, segment.whole_lane
+            if segment.lane in spans:
+                old_start, old_end, old_whole = spans[segment.lane]
+                start, end, whole = min(start, old_start), max(end, old_end), whole or old_whole
+            spans[segment.lane] = (start, end, whole)
+    return tuple(Segment(lane, *spans[lane]) for lane in sorted(spans))
+
+
 @dataclass(frozen=True)
 class SensingZones:
     """Upstream zones of incoming lanes and downstream zones of outgoing lanes."""
@@ -121,12 +147,35 @@ class ZoneCounter:
         """Start an empty cache for the current step of the simulation ``conn``."""
         self.conn = conn
         self._positions: dict[str, list[float]] = {}
+        self._vehicles: dict[str, list[tuple[float, float]]] = {}
 
     def _lane_positions(self, lane: str) -> list[float]:
         if lane not in self._positions:
             ids = self.conn.lane.getLastStepVehicleIDs(lane)
             self._positions[lane] = [self.conn.vehicle.getLanePosition(v) for v in ids]
         return self._positions[lane]
+
+    def _lane_vehicles(self, lane: str) -> list[tuple[float, float]]:
+        """(position, speed) of every vehicle on the lane."""
+        if lane not in self._vehicles:
+            ids = self.conn.lane.getLastStepVehicleIDs(lane)
+            self._vehicles[lane] = [
+                (self.conn.vehicle.getLanePosition(v), self.conn.vehicle.getSpeed(v)) for v in ids
+            ]
+        return self._vehicles[lane]
+
+    def halted(self, zone: tuple[Segment, ...]) -> int:
+        """Number of vehicles inside the zone that are standing still."""
+        total = 0
+        for segment in zone:
+            if segment.whole_lane:
+                total += self.conn.lane.getLastStepHaltingNumber(segment.lane)
+            else:
+                total += sum(
+                    segment.start_m <= p <= segment.end_m and v < HALTING_SPEED_MS
+                    for p, v in self._lane_vehicles(segment.lane)
+                )
+        return total
 
     def count(self, zone: tuple[Segment, ...]) -> int:
         """Number of vehicles whose front is inside the zone."""

@@ -1,4 +1,8 @@
-"""Reinforcement learning: environment wrappers, training and evaluation.
+"""Reinforcement learning (milestone M4): agents, training environment, training, evaluation.
 
-Nothing is implemented here yet. Planned for milestone M4 (see DESIGN.md).
+* ``core``: what each agent sees, does and is rewarded for (numpy only).
+* ``controller``: a trained policy as a controller in the shared runner.
+* ``env``: the vectorised training environment (one slot per agent).
+* ``train``: PPO with one shared policy and a fixed budget.
+* ``evaluation``: checkpoint choice on validation seeds; reports.
 """

@@ -34,8 +34,21 @@ SURFACE = "#fcfcfb"
 INK_PRIMARY = "#0b0b0b"
 INK_SECONDARY = "#52514e"
 AXIS = "#c3c2b7"
-#: The first three slots of the validated categorical palette.
-CONTROLLER_COLOURS = ("#2a78d6", "#eb6834", "#1baf7a")
+#: Slots 1-4 of the validated categorical palette (light mode), checked with
+#: the dataviz validator on SURFACE. Colour follows the method: every RL run
+#: shares slot 4. Orange, aqua and yellow are below 3:1 contrast on the
+#: surface, so every bar also carries a visible value label and an axis label.
+METHOD_COLOURS = {
+    "fixed-time": "#257de0",
+    "actuated": "#f47230",
+    "max-pressure": "#00b894",
+    "rl": "#f2a600",
+}
+
+
+def controller_colour(controller: str) -> str:
+    """The colour of a controller's method (all RL runs share one colour)."""
+    return METHOD_COLOURS["rl" if controller.startswith("rl") else controller]
 
 
 def write_runs_csv(runs: list[RunMetrics], csv_file: Path) -> None:
@@ -121,22 +134,36 @@ def write_comparisons_csv(rows: list[tuple], csv_file: Path) -> None:
                              verdict])  # fmt: skip
 
 
-def plot_results(table: dict[tuple[str, str], MeanCI], controllers: list[str], png: Path) -> None:
+def plot_results(
+    table: dict[tuple[str, str], MeanCI],
+    controllers: list[str],
+    png: Path,
+    title: str = "Baseline controllers, peak scenario (over capacity): mean and 95% CI over "
+    "test seeds",
+) -> None:
     """Four panels, one per metric: a bar per controller with its 95% interval."""
+    width = max(13.0, 2.2 * len(controllers) + 6)
     with plt.style.context("default"), matplotlib.rc_context({"font.family": "DejaVu Sans"}):
-        fig, axes = plt.subplots(1, 4, figsize=(13, 4.2), facecolor=SURFACE)
+        fig, axes = plt.subplots(1, 4, figsize=(width, 4.2), facecolor=SURFACE)
         for ax, (metric, label, unit, lower_better) in zip(axes, METRICS, strict=True):
             ax.set_facecolor(SURFACE)
             means = [table[(c, metric)].mean for c in controllers]
             errors = [table[(c, metric)].half_width for c in controllers]
             positions = range(len(controllers))
-            ax.bar(positions, means, width=0.55, color=CONTROLLER_COLOURS[: len(controllers)],
+            ax.bar(positions, means, width=0.55, color=[controller_colour(c) for c in controllers],
                    edgecolor=SURFACE, linewidth=2, yerr=errors, capsize=4,
                    error_kw={"ecolor": INK_PRIMARY, "elinewidth": 1.2})  # fmt: skip
             for x, m, e in zip(positions, means, errors, strict=True):
                 ax.text(x, m + e, f"{m:,.0f}" if m >= 10 else f"{m:.2f}", ha="center",
                         va="bottom", fontsize=8.5, color=INK_PRIMARY)  # fmt: skip
-            ax.set_xticks(list(positions), controllers, fontsize=8.5, color=INK_SECONDARY)
+            ax.set_xticks(
+                list(positions),
+                controllers,
+                fontsize=8.5,
+                color=INK_SECONDARY,
+                rotation=30 if len(controllers) > 3 else 0,
+                ha="right" if len(controllers) > 3 else "center",
+            )
             ax.set_title(f"{label}\n({unit}, {'lower' if lower_better else 'higher'} is better)",
                          fontsize=9.5, color=INK_PRIMARY, loc="left")  # fmt: skip
             ax.tick_params(axis="y", colors=INK_SECONDARY, labelsize=8)
@@ -145,8 +172,7 @@ def plot_results(table: dict[tuple[str, str], MeanCI], controllers: list[str], p
                 ax.spines[side].set_visible(False)
             for side in ("left", "bottom"):
                 ax.spines[side].set_color(AXIS)
-        fig.suptitle("Baseline controllers, peak scenario (over capacity): mean and 95% CI over "
-                     "test seeds", x=0.01, ha="left", fontsize=11.5, fontweight="bold",
+        fig.suptitle(title, x=0.01, ha="left", fontsize=11.5, fontweight="bold",
                      color=INK_PRIMARY)  # fmt: skip
         fig.tight_layout(rect=(0, 0, 1, 0.93))
         png.parent.mkdir(parents=True, exist_ok=True)

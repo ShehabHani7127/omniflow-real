@@ -390,7 +390,7 @@ movements still to count listed in the summary.
 
 ---
 
-## 6. Controllers (M3, M4) **[baselines built in M3; RL planned]**
+## 6. Controllers (M3, M4) **[built: baselines in M3, RL in M4]**
 
 ### 6.1 The same rules for everyone
 
@@ -498,6 +498,15 @@ clearance times). Nothing else in the project imports sumo-rl. If the
 workarounds get ugly, we replace its signal class with our own (about 200
 lines) and nothing else changes.
 
+**Decided in M4: sumo-rl is not used at all.** By M4 the project already had
+every piece sumo-rl would have provided, built to the shared rules: the
+phase-change state machine (`SignalSwitcher`, used by max-pressure and RL),
+the 100 m sensing zones, and the runner. Adapting sumo-rl would have meant
+overriding its phases, clearance times, maximum green and lane-based sensing:
+most of it. Our environment (`omniflow.rl.env`, about 250 lines) is a
+Stable-Baselines3 vectorised environment with one slot per agent. sumo-rl was
+removed from the `rl` extra.
+
 ### 6.5 What runs on Woodland Blvd today
 
 **[check]** A Florida DOT project page (project 437842-1, found through a web
@@ -535,10 +544,10 @@ yellow and all-red.
 
 ---
 
-## 7. Reinforcement learning formulation (M4) **[planned]**
+## 7. Reinforcement learning formulation (M4) **[built in M4]**
 
-This is the plan. M4 implements it and writes the full justification, and may
-revise it based on evidence.
+This was the plan; M4 implemented it. Where the implementation differs or
+adds detail, a "**Built:**" paragraph says so.
 
 ### 7.1 Agents and parameter sharing
 
@@ -571,6 +580,12 @@ order and differ only in when each phase ends. The cost is that RL cannot skip
 a phase. "Pick any phase" (with masking for phases that do not exist) is an
 ablation for M4 if time allows.
 
+**Built:** exactly this (`omniflow.rl.core`). Changes run through the same
+`SignalSwitcher` as max-pressure (test: the M3 max-pressure numbers are
+unchanged after the refactor). All agents decide at the same moments; an
+agent whose signal is in yellow or all-red has its action ignored and sees
+that in its observation. The "pick any phase" ablation was not done.
+
 ### 7.3 Observation: described relative to the current phase
 
 A fixed-length vector, built so that each number means the same thing at every
@@ -589,6 +604,12 @@ detected on the incoming lanes up to a fixed distance from the stop line,
 which is what a camera at the intersection could provide. M6 builds exactly
 that kind of camera counting, on video.
 
+**Built:** 11 numbers: for the current phase, the next phase and all other
+phases together, the longest queue and the average density (vehicles in the
+100 m zone divided by how many fit at 7.5 m each); how full the roads fed by
+the current and next phase are; green time so far over the maximum green;
+whether the minimum green has passed; whether a change is in progress.
+
 ### 7.4 Reward
 
 ```
@@ -603,6 +624,12 @@ points at the metric we report.
 Known weakness: the reward is local. An agent could clear its own queue by
 pushing cars into its neighbour's. The downstream-occupancy input is meant to
 counter that, and M4 compares against a pressure-based reward as an ablation.
+
+**Built:** halted vehicles (speed below 0.1 m/s) in the agent's incoming
+100 m zones, merged so a stretch of road shared by two lanes counts once,
+added up every second of the 5 s step and divided by 1,000. (The divisor
+keeps value estimates around -10 to -30; with much larger values the value
+function's gradient would dominate PPO's gradient clipping.)
 
 Note that sumo-rl's default reward (the change in accumulated waiting time
 from one step to the next) is not used. When you add those changes up over an
@@ -626,6 +653,18 @@ was.
   only the best one.
 - **Model selection on validation seeds only** (section 9.1). The test seeds
   are used once, at the end.
+
+**Built** (`omniflow.rl.train`, all fixed before training):
+
+| Setting | Value |
+|---------|-------|
+| Budget | 1,000,000 agent-steps per training run (one decision of one signal is one agent-step) |
+| Training runs | 3, differing only in the PPO seed and the training seeds (run r starts at seed 1000 + 10,000 r) |
+| Simulations in parallel | 4 (so 76 agents feed the policy at each step) |
+| Training demand | the peak scenario, scaled per episode by a random factor between 0.6 and 1.0 (SUMO `--scale`), so the policy also sees traffic the network can carry; evaluation always uses the unscaled demand |
+| PPO | n_steps 256 per agent, batch 1,024, 10 epochs, learning rate 3e-4, gamma 0.99, GAE lambda 0.95, clip 0.2, entropy 0.01, value coefficient 0.5, gradient clip 0.5, two layers of 64 |
+| Hyperparameter settings tried | 1 |
+| Checkpoints | at 25, 50, 75 and 100% of the budget; the validation seeds choose one per run |
 
 ---
 

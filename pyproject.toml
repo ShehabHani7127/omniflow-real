@@ -29,7 +29,9 @@ dependencies = [
 #   uv sync --extra rl        (M4, M5)
 #   uv sync --extra vision    (M6)
 rl = [
-    "sumo-rl==1.4.5",
+    # PPO (pulls in PyTorch and Gymnasium). sumo-rl was planned but replaced by
+    # our own environment in M4 (DESIGN.md 6.4): it lacked all-red, maximum
+    # green, per-signal yellow and distance-based sensing.
     "stable-baselines3==2.9.2",
 ]
 vision = [
