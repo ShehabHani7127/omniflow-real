@@ -91,14 +91,16 @@ keep it green.
 
 **Open CI problem (found in M4): the network rebuild differs on macOS.** From
 M1 to M3 every macOS job was cancelled for lack of runners, so the "same
-network on every OS" check never ran there. The first macOS job that ran to
-the end (commit 39464f6) failed `test_rebuilding_from_the_snapshot_reproduces_
-the_committed_network`: macOS's netconvert writes a network that differs from
-the committed one (built on Linux; Windows rebuilds it byte-identically). The
-test now prints the first differing lines; the next macOS job that gets a
-runner will show them. Until then: results are verified on Linux and Windows
-(the owner's laptop) only. Likely cause: floating-point or PROJ differences in
-the macOS SUMO wheel. A fix may be to compare with a tolerance on coordinates.
+network on every OS" check never ran there. The macOS job of commit cdd9a0f
+(2026-12-30) showed the whole difference: ONE junction shape
+(junction 7071478758 at the network's bottom edge) written as `-0.00` on macOS
+and `0.00` on Linux and Windows: a negative zero, nothing else. Fix
+(2026-12-30): on macOS only, the network test compares after writing every
+`-0.00` as `0.00`, and CI's `git diff` step leaves the network file to that
+test. Linux and Windows stay byte-for-byte strict. Not done: normalising in
+the network writer, because the committed network already has one `-0.00`
+and changing its bytes would invalidate every results fingerprint. Later
+macOS steps (M2 calibration, M3 quick check) have not run there yet.
 
 ### Owner's decisions on DESIGN.md (approved 2026-11-11)
 

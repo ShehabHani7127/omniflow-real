@@ -69,10 +69,14 @@ jobs:
 
       # The rebuilds must reproduce every committed file exactly, on every
       # operating system. (PNG figures are not compared: fonts differ by OS.)
+      # One exception: macOS's netconvert writes one coordinate on the network's
+      # edge as "-0.00" instead of "0.00". On macOS the network file is therefore
+      # left to the pytest test above, which allows exactly that difference.
       - name: Check that the rebuilds changed no committed file
         run: >-
           git diff --exit-code --
           network
+          ${{ runner.os == 'macOS' && ':!network/deland.net.xml' || '' }}
           data/counts
           data/events
           results/m1_network/signals.csv
