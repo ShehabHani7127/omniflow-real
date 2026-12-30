@@ -1,0 +1,33 @@
+{
+  "service": "https://gis.fdot.gov/arcgis/rest/services/FTO/fto_PROD/MapServer",
+  "copyright": "Florida Department of Transportation, Transportation Data & Analytics Office",
+  "downloaded_at_utc": "2026-12-30T08:23:53Z",
+  "bbox": {
+    "south": 29.0215,
+    "west": -81.3105,
+    "north": 29.0455,
+    "east": -81.295
+  },
+  "files": {
+    "aadt_segments.json": {
+      "url": "https://gis.fdot.gov/arcgis/rest/services/FTO/fto_PROD/MapServer/7/query?where=1%3D1&geometry=-81.3105%2C29.0215%2C-81.295%2C29.0455&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&outSR=4326&orderByFields=OBJECTID&f=json",
+      "features": 95,
+      "sha256": "cb7ea75178f26b1723dcacc7f4454d485f60af47edd6287d7bf712a39cb55cae"
+    },
+    "portable_sites.json": {
+      "url": "https://gis.fdot.gov/arcgis/rest/services/FTO/fto_PROD/MapServer/5/query?where=1%3D1&geometry=-81.3105%2C29.0215%2C-81.295%2C29.0455&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&outSR=4326&orderByFields=OBJECTID&f=json",
+      "features": 12,
+      "sha256": "a576970b714fdf2b841368ef229a416c38b58de93c85f875cfdf9f210101465c"
+    },
+    "telemetered_sites_tda.json": {
+      "url": "https://gis.fdot.gov/arcgis/rest/services/FTO/fto_PROD/MapServer/1/query?where=1%3D1&geometry=-81.3105%2C29.0215%2C-81.295%2C29.0455&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&outSR=4326&orderByFields=OBJECTID&f=json",
+      "features": 0,
+      "sha256": "a250cd3dcabd7e09331dd20fc14bd2d1be3d8309b0f27ae5a6b05ecf5faa53e7"
+    },
+    "telemetered_sites_non_tda.json": {
+      "url": "https://gis.fdot.gov/arcgis/rest/services/FTO/fto_PROD/MapServer/3/query?where=1%3D1&geometry=-81.3105%2C29.0215%2C-81.295%2C29.0455&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&outSR=4326&orderByFields=OBJECTID&f=json",
+      "features": 0,
+      "sha256": "a250cd3dcabd7e09331dd20fc14bd2d1be3d8309b0f27ae5a6b05ecf5faa53e7"
+    }
+  }
+}

@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from omniflow.network.area import BoundingBox
 from omniflow.toy import ToyScenario, build_toy_scenario
+
+#: The study box used with the hand-made OSM extract.
+TINY_BOX = BoundingBox(south=29.025, west=-81.305, north=29.035, east=-81.295)
 
 
 @pytest.fixture(scope="session")
@@ -62,3 +66,13 @@ def tiny_osm_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path = tmp_path_factory.mktemp("osm") / "tiny.osm.xml"
     path.write_text(TINY_OSM, encoding="utf-8")
     return path
+
+
+@pytest.fixture(scope="session")
+def tiny_net_file(tiny_osm_file: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Build the SUMO network of the hand-made OSM extract once per session."""
+    from omniflow.network.build import build_network
+
+    net_file = tmp_path_factory.mktemp("tiny_net") / "tiny.net.xml"
+    build_network(tiny_osm_file, net_file, TINY_BOX)
+    return net_file

@@ -576,3 +576,220 @@ boundary option?**
   new warning after a change stands out.
 
 </details>
+
+---
+
+## Milestone 2: traffic demand, and an honest calibration that failed
+
+### 1. What was built
+
+The network from M1 now has traffic, built from real counts:
+
+```bash
+uv run python scripts/m2_build_demand.py
+```
+
+| File | What it is |
+|------|------------|
+| `data/counts/fdot/` | FDOT's published traffic counts for the area, downloaded once and frozen |
+| `data/counts/turning_movements.csv` | The movements to count on video, with empty counts (your to-do list) |
+| `network/demand/peak.rou.xml` | The calibrated peak scenario: 5,360 traffic flows |
+| `results/m2_demand/calibration.csv` | Counted against simulated traffic at every count location |
+| `results/m2_demand/summary.md` | Everything, including what went wrong and why |
+
+Read the code in pipeline order:
+
+| File | Step |
+|------|------|
+| `src/omniflow/demand/fdot.py` | Download and read FDOT's counts |
+| `src/omniflow/demand/locations.py` | Find the road each count belongs to |
+| `src/omniflow/demand/counts.py` | The turning-count file and its rules |
+| `src/omniflow/demand/routes.py` | Make candidate routes; pick routes that match the counts |
+| `src/omniflow/demand/simulate.py` | Run SUMO; count what passed each counting point |
+| `src/omniflow/demand/calibration.py` | The GEH score |
+| `src/omniflow/demand/pipeline.py` | All steps together |
+
+### 2. Six ideas you should be able to explain
+
+**AADT, K and D.** FDOT counts traffic at stations and publishes the AADT:
+average vehicles per day, both directions together. To get an hour, multiply
+by K, the share of daily traffic in the *30th busiest hour of the year*. That
+"design hour" is a planning number, a bit busier than an ordinary weekday
+peak. D says how much goes the busier way, but not *which* way.
+
+**Calibration.** The simulation invents the trips. Calibration chooses them
+so that the simulation counts what the real counters counted, at the same
+places. "Calibrated" is a claim you must back with a score.
+
+**GEH.** The score per location: the square root of 2(M - C)^2 / (M + C),
+with M simulated and C counted, per hour. It forgives 10 versus 15 cars
+(GEH 1.4) but not 2,000 versus 2,400 (GEH 8.5). The usual goal: GEH below 5
+at 85% of locations.
+
+**Hold-out.** Matching the counts you calibrated on is easy: it is what the
+method optimizes. The real test is a count the method never saw. Three of 19
+stations were held out by a fixed rule (every 5th by number), so nobody
+could pick easy ones.
+
+**Under-determination.** Counts say how many cars pass each point, not where
+they come from or go. A car driving the full length of Woodland passes three
+FDOT stations; three short trips can produce the same three counts. Both fit
+the data perfectly, with very different numbers of cars. Data cannot choose
+between them; only origin-destination data (or turning counts, partly) can.
+
+**Poisson flows and seeds.** The demand is written as flows: "on this route,
+on average 2 cars in 90 minutes, arriving at random". A random process where
+events happen independently at a steady average rate is a *Poisson process*.
+The simulation seed decides the actual arrival times: each seed is a
+different, equally likely day.
+
+### 3. Design decisions and why
+
+| Decision | Why | What we gave up |
+|----------|-----|-----------------|
+| Download FDOT data instead of typing it | Network access allowed it; typing invites errors; a fingerprinted snapshot is checkable | You did not see each number go in: check `count_locations.csv` |
+| Read the factor definitions from FDOT's metadata | My memory of the flag "C" was wrong ("computed" instead of "telemetered station") | Three flag values (T, E, R) stay unexplained |
+| Compare two-way totals | FDOT counts both directions together and does not say which way is busier | Routes split each count evenly between directions, an assumption |
+| Match stations by position and road direction | A station 2 m from a corner could otherwise match the cross street | Wrong matches are possible in odd geometry; the table lets you check |
+| Empty cells instead of placeholder numbers | A placeholder number in a data file can be mistaken for data later | The calibration has no turning counts yet |
+| Our own flow writer | `routeSampler` rounds tiny rates (8% too much traffic) and writes one flow per car | 40 more lines of code |
+| Plain sampling for the vehicle total | The only option tested that keeps realistic route variety and fits the data's bounds | The total stays uncertain, and that is stated |
+| Provisional Webster timing for the check | The default plans are arbitrary; Webster is the textbook baseline | It is not the M3 plan; results will change |
+| Report the failure instead of scaling demand down | Scaling to make the check pass would be inventing data | M2 ends with a problem to solve |
+
+### 4. The hardest tradeoff: how many cars?
+
+The route sampler met every count exactly. Then the simulation jammed: about
+1,800 cars per run never even entered, and the main roads carried half their
+counted traffic. Was the demand wrong, or the network?
+
+The investigation, step by step:
+
+1. **Where are cars stuck?** Mostly at unsignalized crossings in the
+   residential grid, where SUMO had built "yield to the right" junctions. Real
+   downtown corners have stop or yield signs; SUMO's model of the rule can
+   freeze when cars come from all sides. Fixed in the network.
+2. **Still jammed.** Next suspect: too many cars. The sampler used 7,100
+   cars/hour. Its optimizer could do it with 3,100, but then 30 routes carry
+   everything, one with 19% of all cars: a math corner, not traffic.
+3. **Is 7,100 too high?** I first estimated about 4,400 from FDOT's counts
+   at the area's edges, and believed the sampler was wrong. Then I found my
+   error: a through car crosses the edge twice, a car entering downtown only
+   once. The data allows anything from about 4,400 to about 8,700. The sampler
+   was consistent with the data; my quick estimate was not.
+4. **So, capacity.** Scaling the demand down showed the network flows up to
+   about 3,500 cars/hour with the default signal plans and about 5,000 with
+   Webster timing. The design-hour demand is about 40% more.
+
+The lesson worth repeating in an interview: **check your own sanity check.**
+Step 3 almost led me to "fix" correct data with a wrong estimate.
+
+What the evidence does *not* tell us is why the simulation's capacity is
+lower than the design-hour demand. Candidates, each testable: the design hour
+is busier than 4:30-5:30 pm; OSM may miss turn lanes or show too few lanes;
+real signals are better timed (possibly adaptive, see DESIGN.md 6.5); real
+drivers are more forgiving than SUMO's gap rules. Your video counts and the
+field walk test the first two.
+
+### 5. The hardest bugs
+
+- **Duplicate routes.** `randomTrips` produced 27,000 trips but many were the
+  same route. Each copy counted as a separate candidate, which bloated the
+  output. Removing duplicates first is one function.
+- **Rounding that adds 8% traffic.** `routeSampler`'s flow output wrote a rate
+  of 1/5400 per second as 0.0002. Small rounding, times 5,000 flows, is 800
+  phantom cars. Found by adding up the expected vehicles and comparing with
+  the sampled number.
+- **A statistics file without statistics.** SUMO writes trip statistics only
+  if trip output is also on. My parser crashed on the missing element: the
+  crash was the clue.
+- **Rerouted vehicles.** The passage counter looked for routes only one level
+  deep; a rerouted vehicle keeps its routes one level deeper. A test with a
+  hand-written rerouted vehicle caught it before it mattered.
+
+### 6. Try it yourself (about 30 minutes)
+
+1. Open `results/m2_demand/count_locations.csv`. For three stations, find
+   the matched street on the M1 map. Do they make sense?
+2. Look at `results/m2_demand/calibration.png`. Why are all points below the
+   diagonal? (Hint: what happens to a counting point behind a jam?)
+3. Open `data/counts/turning_movements.csv` in a spreadsheet. Add a fake row
+   with `vehicles` filled and `is_placeholder` still `true`, save, and run the
+   M2 script. Read the error, then undo the change.
+4. In `results/m2_demand/summary.md`, read "Data to check". Look up FDOT
+   station 797061 on <https://tdaappsprod.dot.state.fl.us/fto/>. What do you
+   think happened in 2022?
+
+### 7. Five interview questions
+
+**Q1. What does it mean that your model is "calibrated", and how did you
+measure it?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- Simulated counts match real counts at the same places, scored with GEH per
+  location; goal GEH below 5 at 85% of locations.
+- Measured in simulation, not before: the route sampler matched everything
+  on paper, the simulation did not.
+- Separate scores for calibration locations and held-out locations.
+- Honest result: not calibrated yet (6 of 16 and 0 of 3), with the reason.
+
+</details>
+
+**Q2. Your route sampler matched every count exactly, yet the simulation
+did not. How is that possible?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- The sampler counts a car as passing a point if its route goes there. The
+  simulation counts it only if it actually gets there within the hour.
+- Jams stop cars before the counting point, or keep them from entering at
+  all, so simulated counts fall short.
+- So the gap measures network capacity and control, not route choice.
+
+</details>
+
+**Q3. Why can traffic counts not determine how many vehicles are in your
+model?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- A count is a sum over vehicles passing one point. One long trip passing
+  three points and three short trips give the same counts.
+- Measured: from about 3,100 to about 7,100 vehicles/hour, all matching the
+  counts.
+- Bounds from data: edge counts imply 4,400 to 8,700.
+- What would fix it: origin-destination data, or turning counts.
+
+</details>
+
+**Q4. What is a hold-out location and what did yours show?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- A count kept out of calibration, used only to test it: like a test set.
+- Chosen by a fixed rule so nobody can pick easy ones.
+- New York Ave west of Clara: counted about 1,035/hour, simulated about 108.
+  Nothing made the sampler bring traffic in from the west. A model can match
+  every count it saw and still be structurally wrong.
+
+</details>
+
+**Q5. Your calibration failed. Why not scale the demand down until it
+passes?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- That would be inventing data: the counts say what they say.
+- It would hide the real question: is the demand estimate high (design hour
+  versus a normal weekday) or the network's capacity low (lanes, signals)?
+- The right move is to collect the data that separates the two: video
+  counts of the actual hour, and a field check of lanes and signals.
+- Reporting a failure with its cause is a result; a hidden fix is not.
+
+</details>

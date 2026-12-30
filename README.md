@@ -4,10 +4,11 @@ AI traffic signal control for downtown DeLand, Florida: a SUMO digital twin of
 the Woodland Blvd (US 17-92) corridor, with multi-agent reinforcement learning
 compared fairly against fixed-time and actuated signal control.
 
-> **Status: milestones M0 and M1 are complete** (design and environment; the
-> road network). There are no traffic results yet. Nothing in this repository
-> is a claim about real traffic in DeLand so far. The results table, figures
-> and exact reproduction commands arrive with milestones M3 to M7.
+> **Status: milestones M0 to M2 are complete** (design; road network; traffic
+> demand). The demand is built from FDOT's published counts, but it is **not
+> yet calibrated**: the simulated network cannot carry FDOT's design-hour
+> traffic (see below). Nothing here is a claim about controller performance
+> yet; that comes with milestones M3 to M7.
 
 ## What this project will do
 
@@ -48,6 +49,27 @@ To explore the network in the SUMO window:
 ```bash
 uv run sumo-gui -n network/deland.net.xml
 ```
+
+## Traffic demand and calibration (M2)
+
+Demand comes from FDOT's published traffic counts (AADT with its K factor,
+downloaded once into `data/counts/fdot/`). SUMO's route sampler picks routes
+until every count is matched; the simulation then checks whether the network
+actually delivers that traffic:
+
+```bash
+uv run python scripts/m2_build_demand.py
+```
+
+![Calibration check: simulated against counted traffic](results/m2_demand/calibration.png)
+
+All points lie below the diagonal: the simulated network cannot carry FDOT's
+design-hour volumes, even with provisional (Webster) signal timing, so
+calibration is **not** achieved yet. The full numbers, where the network
+jams, and what to collect next are in
+[`results/m2_demand/summary.md`](results/m2_demand/summary.md). Turning
+counts from video go into `data/counts/turning_movements.csv`
+(instructions: [`data/counts/README.md`](data/counts/README.md)).
 
 ## Quickstart
 
@@ -99,7 +121,7 @@ Silicon (macOS 15 or newer). There is no package for Intel Macs.
 |---|-----------|--------|
 | M0 | Design, environment, linting, tests, first simulation | done |
 | M1 | Digital twin network from OpenStreetMap | done |
-| M2 | Traffic demand and calibration against counts | not started |
+| M2 | Traffic demand and calibration against counts | done (calibration target not met yet) |
 | M3 | Baselines (fixed-time, actuated) and metrics | not started |
 | M4 | Multi-agent reinforcement learning | not started |
 | M5 | Stress tests | not started |
@@ -154,6 +176,8 @@ uv sync --extra vision
 - [Eclipse SUMO](https://eclipse.dev/sumo/), the traffic simulator: EPL-2.0.
 - The optional vision dependency `ultralytics` is AGPL-3.0. It is only
   installed with `--extra vision`.
+- Traffic counts: Florida Department of Transportation, Transportation Data &
+  Analytics Office (Florida Traffic Online).
 - Map data: © OpenStreetMap contributors, available under the
   [Open Database License](https://opendatacommons.org/licenses/odbl/). See
   <https://www.openstreetmap.org/copyright>.

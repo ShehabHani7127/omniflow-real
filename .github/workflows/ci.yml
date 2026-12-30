@@ -19,7 +19,7 @@ jobs:
   test:
     name: ${{ matrix.os }}, Python ${{ matrix.python }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -55,13 +55,20 @@ jobs:
       - name: Rebuild the M1 network from the committed OpenStreetMap snapshot
         run: uv run python scripts/m1_build_network.py
 
-      # The rebuild must reproduce every committed file exactly, on every
-      # operating system. (The map PNG is not compared: fonts differ by OS.)
-      - name: Check that the rebuild changed no committed file
+      - name: Rebuild the M2 demand and rerun the calibration check
+        run: uv run python scripts/m2_build_demand.py
+
+      # The rebuilds must reproduce every committed file exactly, on every
+      # operating system. (PNG figures are not compared: fonts differ by OS.)
+      - name: Check that the rebuilds changed no committed file
         run: >-
           git diff --exit-code --
           network
+          data/counts
           results/m1_network/signals.csv
           results/m1_network/expected_signals.csv
           results/m1_network/summary.md
           results/m1_network/field_checklist.md
+          results/m2_demand/count_locations.csv
+          results/m2_demand/calibration.csv
+          results/m2_demand/summary.md

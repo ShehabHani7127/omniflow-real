@@ -1,0 +1,20 @@
+location_id,kind,description,source,holdout,target_veh_h,simulated_veh_h,geh,simulated_seed_100,simulated_seed_101,simulated_seed_102,simulated_seed_103,simulated_seed_104
+fdot-790066,road (both directions),Woodland Blvd (FDOT: E PLYMOUTH AVE -> US-92/SR-600),"FDOT AADT 20500 (2025, flag C) x K 9%",no,1845.0,1127.8,18.6,1130,1040,1140,1182,1147
+fdot-790080,road (both directions),New York Ave (FDOT: S AMELIA AVE -> S HILL AVE),"FDOT AADT 10800 (2025, flag C) x K 9%",no,972.0,499.0,17.44,488,467,479,534,527
+fdot-795004,road (both directions),Woodland Blvd (FDOT: N/A -> E WISCONSIN AVE),"FDOT AADT 17400 (2025, flag C) x K 9%",no,1566.0,751.6,23.92,660,830,786,778,704
+fdot-795008,road (both directions),Woodland Blvd (FDOT: E WISCONSIN AVE -> E PLYMOUTH AVE),"FDOT AADT 17900 (2025, flag C) x K 9%",no,1611.0,820.0,22.69,748,775,887,867,823
+fdot-795012,road (both directions),New York Ave (FDOT: S STONE ST -> CLARA AVE),"FDOT AADT 11500 (2025, flag F) x K 9%",yes,1035.0,108.2,38.77,110,117,112,90,112
+fdot-795015,road (both directions),New York Ave (FDOT: CLARA AVE -> S AMELIA AVE),"FDOT AADT 8000 (2025, flag C) x K 9%",no,720.0,389.0,14.06,342,359,407,398,439
+fdot-797010,road (both directions),Clara Ave (FDOT: W BERESFORD AVE -> W WISCONSIN AVE),"FDOT AADT 2300 (2025, flag F) x K 9%",no,207.0,124.8,6.38,116,130,114,139,125
+fdot-797061,road (both directions),Voorhis Ave (FDOT: WOODLAND BLVD -> SR-44/NEW YORK AVE),"FDOT AADT 11500 (2025, flag F) x K 9%",no,1035.0,489.8,19.75,477,460,505,448,559
+fdot-797063,road (both directions),Amelia Ave (FDOT: BERESFORD AVE -> INT'L SPEEDWAY BLVD),"FDOT AADT 8000 (2025, flag S) x K 9%",no,720.0,510.2,8.46,500,503,501,486,561
+fdot-798020,road (both directions),Plymouth Ave (FDOT: SR-15A/SPRING GDN -> HILL AVE),"FDOT AADT 6100 (2025, flag T) x K 9%",yes,549.0,280.6,13.18,251,277,300,281,294
+fdot-798021,road (both directions),Minnesota Ave (FDOT: SR-15A -> N WOODLAND BLVD),"FDOT AADT 900 (2025, flag F) x K 9%",no,81.0,65.8,1.77,65,79,69,61,55
+fdot-798022,road (both directions),Minnesota Ave (FDOT: AMELIA AVE -> N KEPLER RD),"FDOT AADT 2900 (2025, flag T) x K 9%",no,261.0,202.2,3.86,194,207,207,216,187
+fdot-798023,road (both directions),Clara Ave (FDOT: WOODLAND BLVD -> W PLYMOUTH AVE),"FDOT AADT 1850 (2025, flag T) x K 9%",no,166.5,113.2,4.51,99,132,102,119,114
+fdot-798024,road (both directions),Church St (FDOT: N FLORIDA AVE -> N AMELIA AVE),"FDOT AADT 750 (2025, flag R) x K 9%",no,67.5,46.2,2.82,49,40,47,50,45
+fdot-798025,road (both directions),Howry Ave (FDOT: S STONE ST -> S AMELIA AVE),"FDOT AADT 3000 (2025, flag S) x K 9%",yes,270.0,137.8,9.26,121,142,134,134,158
+fdot-798034,road (both directions),Garfield Ave (FDOT: SR-44/NEW YORK AVE -> US-92/SR-600),"FDOT AADT 3000 (2025, flag T) x K 9%",no,270.0,198.4,4.68,211,197,175,190,219
+fdot-798110,road (both directions),Florida Ave (FDOT: W HOWRY AVE -> W WISCONSIN AVE),"FDOT AADT 4300 (2025, flag T) x K 9%",no,387.0,207.0,10.44,200,206,201,213,215
+fdot-798217,road (both directions),Ohio Ave (FDOT: N WOODLAND BLVD -> N AMELIA AVE),"FDOT AADT 1550 (2025, flag R) x K 9%",no,139.5,81.0,5.57,80,79,92,65,89
+fdot-798218,road (both directions),Wisconsin Ave (FDOT: N WOODLAND BLVD -> N AMELIA AVE),"FDOT AADT 1500 (2025, flag R) x K 9%",no,135.0,84.0,4.87,91,69,76,95,89

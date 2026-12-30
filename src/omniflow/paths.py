@@ -26,3 +26,14 @@ SPEED_DEFAULTS_TYPE_FILE = NETWORK_DIR / "config" / "florida_speed_defaults.typ.
 PATCH_DIR = NETWORK_DIR / "patches"
 #: Generated tables, figures and reports of milestone M1.
 M1_RESULTS_DIR = RESULTS_DIR / "m1_network"
+
+#: Traffic count data (milestone M2).
+COUNTS_DIR = DATA_DIR / "counts"
+#: Frozen FDOT Florida Traffic Online snapshot (AADT and count stations).
+FDOT_SNAPSHOT_DIR = COUNTS_DIR / "fdot"
+#: Turning-movement counts entered by hand or by the M6 video tool.
+TURNING_MOVEMENTS_CSV = COUNTS_DIR / "turning_movements.csv"
+#: Generated traffic demand (route files) for SUMO.
+DEMAND_DIR = NETWORK_DIR / "demand"
+#: Generated tables, figures and reports of milestone M2.
+M2_RESULTS_DIR = RESULTS_DIR / "m2_demand"

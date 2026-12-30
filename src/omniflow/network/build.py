@@ -91,6 +91,13 @@ NETCONVERT_OPTIONS: tuple[NetconvertOption, ...] = (
         "mid-block U-turns are rare downtown.",
     ),
     NetconvertOption(
+        "--junctions.right-before-left.speed-threshold", "0",
+        "No 'yield to the right' junctions. OSM has almost no stop-sign data here (one sign); "
+        "netconvert would build 95 such junctions, and SUMO's model of them can deadlock "
+        "when traffic arrives from all sides. Instead the straighter street gets priority, "
+        "like the two-way stop or yield signs common downtown (to be checked in the field).",
+    ),
+    NetconvertOption(
         "--roundabouts.guess", None,
         "Recognise roundabouts so their right-of-way rules are correct.",
     ),
