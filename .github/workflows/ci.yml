@@ -60,7 +60,7 @@ jobs:
       - name: M7 research report
         run: uv run python scripts/m7_build_report.py
 
-      - name: M7 street layer for the dashboard map
+      - name: M7 map layers for the dashboards (streets, scenario layers)
         run: uv run python scripts/m7_export_roads.py
 
       - name: Run the M0 smoke test
@@ -109,6 +109,7 @@ jobs:
           results/m6_vision/synthetic_check.md
           results/m7_export/omniflow_dashboard.json
           results/m7_export/deland_roads.geojson
+          results/m7_export/deland_scenario_layers.json
           REPORT.md
 
   # The RL and vision extras pull in PyTorch (several GB on Linux), so they get

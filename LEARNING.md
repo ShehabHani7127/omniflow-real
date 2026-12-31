@@ -2221,3 +2221,206 @@ or who uses only a keyboard?**
   details on focus as on hover; the map moves with the arrow keys.
 
 </details>
+
+## Milestone 7, part 3: the traffic control center
+
+The dashboard of part 2 moved to `dashboard/report.html` (nothing in it
+changed except its name and a link back). Its old address,
+`dashboard/index.html`, is now the front page: an animated "traffic control
+center".
+
+### 1. What was built
+
+- **A living map.** A dark, full-screen map of the real DeLand streets. Small
+  vehicles drive along them, with headlights, and their brake lights turn red
+  when they queue. The 19 signals are glowing rings that turn green, yellow and
+  red; the ring shrinks as the current light runs out. Woodland Blvd and New
+  York Ave glow as the two main corridors.
+- **Controls.** Play, pause and three speeds; a switch for the six controllers
+  and four scenarios (peak, light, incident, Stetson event); zoom, pan, reset
+  and a "follow" camera that rides along with one vehicle.
+- **Result cards** for the chosen scenario and controller: delay, queue,
+  throughput, CO2 and gridlock (teleports). Each card shows the paired
+  difference against fixed-time and whether it is a real difference.
+- **A ranking chart** of all six controllers, with 95% intervals.
+- **An emergency button** that sends an ambulance down Woodland Blvd, with or
+  without signal priority, next to the SUMO delay of the real emergency
+  vehicles for the same controller.
+- **Two map layers**, written by `scripts/m7_export_roads.py`: the street lines
+  (now each street once, see section 4) and the scenario layers (which street
+  the incident closes and when, which campus streets the event trips start
+  from, the emergency routes).
+
+### 2. The most important idea: data versus illustration
+
+SUMO recorded **network-wide** numbers: mean delay, mean queue per lane, how
+often signals change, and so on. It did not save every vehicle's path. So the
+moving picture **cannot** be a replay of the simulation. If I had pretended it
+was, the page would be lying.
+
+The page therefore has two kinds of content, and it says which is which:
+
+| Kind | What | Where it comes from |
+|------|------|---------------------|
+| Data | cards, ranking, emergency panel | `omniflow_dashboard.json`, the SUMO results |
+| Illustration | moving vehicles, signal rings | a small simulation in the browser, **steered** by the data |
+
+"Steered" means three rules:
+
+1. **Signal timing.** The runner counts one "phase change" each time a signal
+   shows yellow, that is, each time a green ends. So
+   `cycle = number of greens x 3600 / changes per hour` is the mean cycle
+   length. The Woodland green is `main_green_share` of that cycle. Fixed-time
+   gets its green wave; the adaptive controllers vary each green a little.
+2. **Traffic amount.** A feedback loop (like a thermostat) adds vehicles when
+   the animation's queues are shorter than SUMO's measured mean queue, and
+   removes vehicles when they are longer. It uses the same definition as the
+   measured number: halted vehicles per lane on the streets into signals. On
+   the over-capacity peak it needs about 3,000 vehicles; on light traffic,
+   about 30 to 100.
+3. **Scenarios.** The closed street and the event streets come from the real
+   scenario files, only inside their time windows.
+
+The footer says "not a replay of SUMO", and "How it works" opens a panel that
+lists these rules.
+
+### 3. Design decisions and why
+
+- **Canvas for the map, SVG for the charts.** Thousands of moving vehicles
+  would be thousands of SVG elements; a canvas redraws them 60 times a second
+  cheaply. The charts have few marks and need hover, focus and screen-reader
+  labels, which SVG elements give for free.
+- **Sharp on every screen.** The canvas is `devicePixelRatio` times larger than
+  its CSS size (2 on most phones, up to 3), so lines stay crisp on retina
+  screens.
+- **A static layer.** Streets, grid and names change only when you pan or
+  zoom, so they are drawn once into a hidden canvas and copied each frame. Only
+  vehicles and signals are drawn every frame.
+- **Vehicles behave like SUMO's, on purpose.** Same length, gap, reaction time
+  and braking as SUMO's default car; a vehicle stuck 300 s disappears, which is
+  SUMO's teleport rule. The picture is an illustration, but it should not show
+  behaviour SUMO would never produce.
+- **The emergency vehicle is not a movie hero.** As in SUMO, cars do not pull
+  over, and at the jammed peak the ambulance first waits to enter the network.
+  That is exactly the M5 finding (priority helps only without gridlock), and
+  the panel beside it shows the measured numbers.
+- **Still one file, no libraries.** The same safety rules as part 2: a
+  Content-Security-Policy, text inserted only with `textContent`, and the same
+  self-check of the 48 comparisons on every load.
+
+### 4. The hardest problems
+
+**Every two-way street was drawn twice.** SUMO stores a two-way street as two
+edges, usually `X` and `-X`. The old street layer kept one line per id pair,
+but 197 pairs have different split numbers: `-190953506#3` runs against
+`190953506#0`. So 394 lines were duplicates on top of each other. In part 2
+nobody could see it (two identical gray lines look like one). Once vehicles
+drove on the lines, the bug mattered: each direction of such a street would
+have been a separate one-way road. The fix matches the two directions by
+geometry: the same points in reverse order. 583 lines became 386, and a test
+now fails if a shape or its reverse appears twice.
+
+**Speed.** With 3,200 vehicles, the first version ran slowly. Measuring
+showed why: drawing a small glow picture for every headlight and brake light
+took about 13 ms per frame, most of the 16 ms a frame may take. Drawing all
+lights as dots in one path does the same job in a fraction of that time. (A
+lesson about measuring: canvas drawing is finished later by the graphics
+system, so a timer must force it to finish, or it measures almost nothing.)
+
+**The thermostat oscillated.** The first feedback loop reacted too strongly.
+Queues grow slowly after more vehicles arrive, so the loop kept adding cars,
+overshot, then removed too many: the number swung between 1,700 and 3,200.
+A smaller gain plus a better first guess (fitted by running the page itself)
+fixed it. This is the classic control problem of a delayed response, the same
+reason a shower with a long pipe is hard to set.
+
+### 5. Try it yourself (about 15 minutes)
+
+1. Start the server (`uv run python -m http.server 8000 --bind 127.0.0.1`) and
+   open <http://127.0.0.1:8000/dashboard/>.
+2. Peak, fixed-time: watch the red brake lights pile up. Then switch to
+   max-pressure: the queue card goes up, and so do the animated queues, a few
+   minutes later.
+3. Choose **Light traffic** and press **Dispatch emergency vehicle**, then
+   **Follow**. Watch the green ripples ahead of it. Turn priority off and send
+   another: it stops at red lights.
+4. Do the same at the peak. Read the emergency panel: why does priority barely
+   help here?
+5. Click "How it works" in the footer and check each rule against what you saw.
+
+### 6. Five interview questions
+
+**Q1. Your animation shows thousands of cars. Is that what SUMO simulated?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- No, and the page says so. SUMO saved network-wide results, not every path, so
+  a replay is impossible from the export.
+- The animation is an illustration steered by the results: signal timing from
+  the measured cycle and green share, the number of cars set by feedback until
+  the animated queue matches the measured mean queue.
+- Every number on screen is SUMO's. The picture only helps people see what
+  "4.5 halted vehicles per lane" looks like.
+
+</details>
+
+**Q2. How do you turn "phase changes per hour" into a signal cycle?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- The runner counts one change each time a signal shows yellow, that is, each
+  time a green ends.
+- One cycle serves each green once, so greens per cycle x cycles per hour =
+  changes per hour, and cycle = greens x 3600 / changes per hour.
+- Fixed-time: 133 changes per hour with 2 greens gives a 54 s cycle on
+  average. I checked the definition in the runner's code before using it.
+
+</details>
+
+**Q3. What is a feedback loop, and why did yours oscillate at first?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- Measure the output (animated queue), compare it with the target (SUMO's
+  queue), adjust the input (number of cars) by the error.
+- The output reacts with a delay: queues take minutes to grow. A strong
+  reaction keeps pushing after the target is already on its way, so it
+  overshoots, then overcorrects.
+- Fix: a smaller gain and a better starting point. The same trade-off as in
+  any controller: fast reaction versus stability.
+
+</details>
+
+**Q4. How did you find out what made the page slow?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- Measured each drawing step separately with 3,200 vehicles, instead of
+  guessing.
+- The glow sprites (one image per light) took about 13 of the 16 ms a frame
+  may use; drawing all lights in one path was several times cheaper.
+- Canvas work is finished later by the graphics system, so I forced it to
+  finish inside the timing (reading one pixel), otherwise the timer measured
+  almost nothing.
+
+</details>
+
+**Q5. A bug in the street file was invisible on the first map. How did you find it?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- Two-way streets were drawn twice because the two directions had ids that did
+  not match by name (`-X#3` against `X#0`).
+- On a static map two identical lines look like one. It showed up when I
+  built a street graph for the vehicles and checked it: pairs of lines had the
+  same points in reverse order.
+- Fixed by matching directions by geometry (reversed point list), and a test
+  now forbids a shape or its reverse twice. Lesson: a new use of old data is a
+  new test of it.
+
+</details>
