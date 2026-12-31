@@ -2039,3 +2039,185 @@ just one number per controller?**
   larger budget), with the same validation-then-test protocol.
 
 </details>
+
+---
+
+## Milestone 7, part 2: the web dashboard
+
+### 1. What was built
+
+`dashboard/index.html`: an interactive page that reads the M7 export and shows
+the results. It is **one file** of HTML, CSS and JavaScript, with no libraries,
+no build step and no map service.
+
+| Part of the page | What it shows |
+|------------------|---------------|
+| "Read this first" | The export's warnings (over capacity, placeholder event, ...), above every number |
+| Map | The 19 signals on the streets of the SUMO network; click one (or its name in the list) for approaches, phases and its OpenStreetMap node |
+| Controllers compared | For the chosen scenario and measure: every controller's mean, 95% interval and all 10 seeds |
+| Paired differences | Every controller minus a reference you choose, seed by seed, with a verdict |
+| Every scenario at a glance | Six small charts, one per scenario, for the chosen measure |
+| Emergency vehicles | Delay with and without signal priority, peak and light traffic |
+| About these numbers | Definitions, data status, the page's self-check, file fingerprints |
+
+Two supporting pieces: `scripts/m7_export_roads.py` writes the street lines
+(`results/m7_export/deland_roads.geojson`) from the SUMO network, and
+`tests/test_dashboard_page.py` guards the page.
+
+```powershell
+uv run python -m http.server 8000 --bind 127.0.0.1
+```
+
+Then open `http://127.0.0.1:8000/dashboard/`, and press Ctrl+C to stop the server.
+
+### 2. Seven ideas you should be able to explain
+
+1. **Why a web server at all?** The page reads the JSON with `fetch`. Browsers
+   do not let a page opened from disk (`file://`) read other files, because a
+   web page you downloaded could otherwise read anything on your computer.
+   `python -m http.server` serves the folder, so the page and its data come from
+   the same place (the same *origin*). `--bind 127.0.0.1` keeps the server
+   visible to your own computer only.
+2. **A chart is a function from numbers to pixels.** The x position of a value
+   is `x0 + (value - min) / (max - min) * (x1 - x0)`. The axis ends are rounded
+   to "nice" numbers (1, 2 or 5 times a power of ten) so the ticks read 1,400,
+   1,500, 1,600 instead of 1,413, 1,527, 1,641.
+3. **A map is a chart too.** Over 2.7 km the Earth is flat enough: y is
+   latitude in metres, x is longitude in metres, and one degree of longitude is
+   shorter than one of latitude by the factor cos(latitude), about 0.87 in
+   DeLand. Forgetting that factor would stretch the map sideways by about 14%.
+4. **GeoJSON** is the standard text format for map shapes. Its one trap:
+   coordinates are written longitude first, then latitude.
+5. **The page checks its own maths.** The export has paired comparisons only
+   for the peak, but it has every seed's value, so the page computes the paired
+   difference (Student t) itself for any scenario. When it loads, it recomputes
+   the 48 comparisons the Python code wrote and shows whether it agrees. It
+   does, to within 0.0005, which is the rounding of the exported table.
+6. **Data is text, never code.** Every name from the files is inserted with
+   `textContent`. With `innerHTML`, a file containing
+   `<img src=x onerror=...>` would run its script (an XSS attack). A
+   Content-Security-Policy also forbids the page to contact any other server,
+   and a test checks both rules.
+7. **Colour is never the only clue.** Every row names its controller; colour
+   (one per controller *family*, the three RL runs share one) only helps the
+   eye. Emergency priority is a hollow dot, so it survives colour blindness and
+   black-and-white printing, and every chart has a table view.
+
+### 3. Design decisions and why
+
+| Decision | Why |
+|----------|-----|
+| No libraries (no D3, no Leaflet, no Chart.js) | Nothing to install, nothing to break, works offline for years; every line can be explained in an interview |
+| Streets from our own SUMO network, not web map tiles | The map shows exactly the network the simulations used; no tile server, no API key, no tracking |
+| The map shows no result per intersection | The export has none: all metrics are network-wide. Colouring signals by a made-up number would break "never invent results" |
+| Each seed drawn as a small dot | Ten dots show the spread better than any summary, and that the controllers were compared on the same seeds |
+| A reference controller you choose | "Is RL better than actuated in light traffic?" is a paired question; the page answers it directly |
+| Panels with their own scale | Peak delays are about 1,500-2,000 s, light ones about 40-90 s; one shared axis would flatten the light panel |
+| Hash in the address (`#scenario=light&...`) | A view can be shared or bookmarked exactly |
+
+### 4. The hardest problems: only visible by looking
+
+The first run in a real browser (Playwright driving Chromium) reported no
+error: no console message, every chart drawn, the self-check agreeing. Three
+problems were still there, visible only in the screenshots or in a layout
+measurement:
+
+1. **Street names were missing on the main roads.** The labeller only put a
+   name where the road was straight and clear of signals. Woodland has a signal
+   every 100 to 400 m, so at the default zoom no gap was long enough for
+   "Woodland Blvd". Fix: if the line itself has no room, the name may sit 16 px
+   beside it, as printed maps do (on the line is still preferred).
+2. **One chart spilled into its neighbour.** The emergency panels use a CSS
+   grid with `auto-fit`. While the first panel was alone, the grid gave it the
+   full width; its chart was drawn that wide; then the second panel arrived and
+   the first shrank, but its chart did not. Fix: create every panel first, then
+   measure and draw.
+3. **The phone layout was 110 px too wide.** Long file paths in the "About"
+   section could not wrap. Fix: let them break anywhere on narrow screens.
+
+The lesson: for anything people look at, a passing test suite is not enough;
+look at it, on a desktop and on a phone, in light and dark mode.
+
+### 5. Try it yourself (about 15 minutes)
+
+1. Start the server (above) and open the dashboard. Choose the scenario
+   "light (hypothetical)": which controller is lowest now? Then choose "peak":
+   which one is lowest there? That flip is the project's main finding.
+2. Set "Compare against" to `actuated` with the peak scenario. Is `rl-run0`
+   clearly different from actuated? Compare with the sentence in `REPORT.md`.
+3. Open the browser's developer tools (F12), tab "Console", and type
+   `selfCheck()`. You get the same agreement check the page shows at the bottom.
+4. Open the page straight from disk (double-click `dashboard/index.html`) and
+   read what it asks you to do, and why.
+
+### 6. Five interview questions
+
+**Q1. Why did you write the dashboard without a charting library?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- The charts are simple (dots and lines on one axis); a library would add
+  weight and a dependency to keep up to date, and its defaults would need
+  fighting to follow my chart rules.
+- One file that works offline is easy to host anywhere, even from a USB stick
+  with any small web server.
+- I can explain every line: scales, ticks, the map projection.
+- With more chart types or very large data I would choose a library like D3.
+
+</details>
+
+**Q2. How do you know the numbers on the dashboard are right?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- It only displays numbers from the export, which CI rebuilds from the result
+  tables and checks byte for byte.
+- The one thing it computes (paired differences) is checked against the
+  Python results every time the page loads: 48 of 48 agree.
+- Tests check that the page's table of t values equals SciPy's, and that it
+  reads the right files.
+
+</details>
+
+**Q3. What is a Content-Security-Policy, and why does a static page need one?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- A rule, sent with the page, telling the browser what the page may load and
+  where it may connect.
+- Mine says: no scripts, styles or images from anywhere else, connections only
+  to the server that served the page.
+- Even if a data file were tampered with, the page could not send anything
+  out. Defence in depth, together with `textContent` instead of `innerHTML`.
+
+</details>
+
+**Q4. Your map has no colours per intersection. Isn't that a weak map?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- The simulations measured network-wide results; there is no honest number per
+  intersection in the export, so the map shows locations and signal facts.
+- Per-intersection delay would need lane-level outputs per signal, written by
+  the runner and exported: a clear next step, not something to fake.
+
+</details>
+
+**Q5. How did you make the dashboard usable for someone who is colour-blind,
+or who uses only a keyboard?**
+
+<details>
+<summary>Notes for your answer</summary>
+
+- The colours come from a palette checked with a colour-vision simulator, and
+  colour is never the only clue: rows are labelled, priority is a hollow dot.
+- Every chart has a table view, so no value needs the mouse or the eye for
+  colour.
+- Chart rows and map signals can be reached with Tab and show the same
+  details on focus as on hover; the map moves with the arrow keys.
+
+</details>

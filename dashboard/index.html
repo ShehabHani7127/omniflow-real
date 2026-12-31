@@ -1,0 +1,1418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- No request may leave for any server except the one that serves this page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>OmniFlow Real: DeLand signal-control results</title>
+<style>
+/* Colours: the validated reference palette of the chart guide used for every figure in this
+   repository. Controller families take categorical slots 1-4 in fixed order; streets are gray
+   so that colour on this page always means "controller family". */
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11, 11, 11, 0.10); --wash: rgba(11, 11, 11, 0.045);
+  --fam-1: #257de0; --fam-2: #f47230; --fam-3: #00b894; --fam-4: #f2a600;
+  --fam-5: #ee7fac; --fam-6: #008a17; --fam-7: #6a4ce2; --fam-8: #ec4647;
+  --street-primary: #8c8c8c; --street-secondary: #a9a9a9; --street-tertiary: #c6c6c6; --street-minor: #dcdcdc;
+  --signal-fill: #191919; --signal-ink: #ffffff;
+  --warning: #fbb315; --link: #1b64be;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10); --wash: rgba(255, 255, 255, 0.06);
+    --fam-1: #338ced; --fam-2: #e76624; --fam-3: #00a888; --fam-4: #d28e05;
+    --fam-5: #e24d8b; --fam-6: #0aac23; --fam-7: #9887ef; --fam-8: #eb6263;
+    --street-primary: #8a8a8a; --street-secondary: #6c6c6c; --street-tertiary: #505050; --street-minor: #3a3a3a;
+    --signal-fill: #efefef; --signal-ink: #191919;
+    --link: #84b9f3;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10); --wash: rgba(255, 255, 255, 0.06);
+  --fam-1: #338ced; --fam-2: #e76624; --fam-3: #00a888; --fam-4: #d28e05;
+  --fam-5: #e24d8b; --fam-6: #0aac23; --fam-7: #9887ef; --fam-8: #eb6263;
+  --street-primary: #8a8a8a; --street-secondary: #6c6c6c; --street-tertiary: #505050; --street-minor: #3a3a3a;
+  --signal-fill: #efefef; --signal-ink: #191919;
+  --link: #84b9f3;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+a { color: var(--link); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px;
+       background: var(--wash); padding: 1px 4px; border-radius: 4px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 18px 20px 56px; }
+header.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 24px; flex-wrap: wrap; }
+h1 { font-size: 21px; margin: 0; font-weight: 650; }
+.sub { color: var(--ink-2); margin: 3px 0 0; max-width: 760px; }
+.chips { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px;
+        font-size: 12px; color: var(--ink-2); background: var(--surface); }
+.theme { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.theme button { font: inherit; font-size: 12px; border: 0; background: none; color: var(--ink-2); padding: 5px 11px; cursor: pointer; }
+.theme button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin-top: 16px; }
+.card h2 { font-size: 16px; margin: 0 0 3px; font-weight: 650; }
+.note { color: var(--ink-2); margin: 0 0 10px; font-size: 13px; max-width: 900px; }
+.summary { margin: 4px 0 8px; font-size: 13px; }
+.warn-head { display: flex; align-items: center; gap: 8px; font-weight: 650; margin-bottom: 4px; }
+.warn-list { margin: 0; padding-left: 20px; }
+.warn-list li { margin: 3px 0; }
+
+.map-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, 1fr); gap: 18px; }
+@media (max-width: 860px) { .map-layout { grid-template-columns: 1fr; } }
+.map-wrap { position: relative; border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+            height: 660px; touch-action: none; cursor: grab; background: var(--surface); }
+@media (max-width: 860px) { .map-wrap { height: 480px; } }
+.map-wrap.dragging { cursor: grabbing; }
+.map-wrap:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }
+#map { display: block; width: 100%; height: 100%; user-select: none; }
+.map-tools { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
+.map-tools button { width: 32px; height: 32px; font: inherit; font-size: 16px; line-height: 1; cursor: pointer;
+                    color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; }
+.map-tools button.small { font-size: 11px; }
+.map-caption { color: var(--ink-2); font-size: 12px; margin: 6px 0 0; }
+.road { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.rc-primary { stroke: var(--street-primary); stroke-width: 4; }
+.rc-secondary { stroke: var(--street-secondary); stroke-width: 2.8; }
+.rc-tertiary { stroke: var(--street-tertiary); stroke-width: 2; }
+.rc-minor { stroke: var(--street-minor); stroke-width: 1.4; }
+.street-label { fill: var(--ink-2); font-size: 11px; font-style: italic; paint-order: stroke;
+                stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.signal { cursor: pointer; outline: none; }
+.signal .disc { fill: var(--signal-fill); stroke: var(--surface); stroke-width: 2; }
+.signal .num { fill: var(--signal-ink); font-size: 9px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.signal .ring { fill: none; stroke: var(--ink); stroke-width: 2; opacity: 0; }
+.signal.hot .ring { opacity: 0.45; }
+.signal.selected .ring, .signal:focus-visible .ring { opacity: 1; }
+.map-ink { fill: var(--ink-2); font-size: 11px; }
+.map-ink-line { stroke: var(--ink-2); stroke-width: 1.5; fill: none; }
+.map-plate { fill: var(--surface); opacity: 0.85; }
+
+.side h3 { font-size: 15px; margin: 0; }
+.eyebrow { color: var(--ink-2); font-size: 12px; margin: 0; }
+.detail { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; min-height: 92px; }
+.detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0 0; font-size: 13px; }
+.detail dt { color: var(--ink-2); }
+.detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+.side-scroll { max-height: 556px; overflow-y: auto; }
+.signal-list td, .signal-list th { padding: 3px 8px; }
+@media (max-width: 860px) { .side-scroll { max-height: none; } }
+
+table { border-collapse: collapse; font-size: 12px; width: 100%; }
+th, td { padding: 4px 8px; border-bottom: 1px solid var(--grid); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+th { color: var(--ink-2); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
+th:first-child, td:first-child, .left { text-align: left; }
+td.wrapcell { white-space: normal; }
+.signal-list tr.selected td { background: var(--wash); font-weight: 600; }
+.signal-list tbody tr:hover td { background: var(--wash); }
+.linklike { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.linklike:hover { text-decoration: underline; }
+
+.filters { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: flex-end;
+           background: var(--page); padding: 12px 0 10px; margin-top: 14px; border-bottom: 1px solid var(--border); }
+.filters label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-2); }
+select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis);
+         border-radius: 8px; padding: 6px 10px; min-width: 190px; }
+.context { color: var(--ink-2); font-size: 13px; margin: 10px 0 0; max-width: 980px; }
+.context strong { color: var(--ink); font-weight: 600; }
+.tag { display: inline-block; font-size: 11px; color: var(--ink-2); border: 1px solid var(--border);
+       border-radius: 999px; padding: 0 7px; margin-left: 4px; vertical-align: 1px; }
+
+.chart { display: block; overflow: visible; }
+.chart .tick { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.chart .axis-title { fill: var(--ink-2); font-size: 11px; }
+.chart .row-label { fill: var(--ink); font-size: 12px; }
+.chart.compact .row-label { font-size: 11px; }
+.chart .value-label { fill: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart .gridline { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+.chart .axis-line { stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; }
+.chart .ref-line { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .ref-label { fill: var(--ink-2); font-size: 11px; }
+.chart .row { outline: none; }
+.chart .row-bg { fill: transparent; }
+.chart .row:hover .row-bg { fill: var(--wash); }
+.chart .row:focus-visible .row-bg { fill: var(--wash); stroke: var(--ink-2); stroke-width: 1; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--ink-2); margin: 4px 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+.multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 12px; margin-top: 6px; }
+.panel { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px 4px; min-width: 0; }
+.panel.current { box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.panel-title { font: inherit; font-weight: 600; font-size: 13px; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.panel-title:hover { text-decoration: underline; }
+.panel .note { margin: 0 0 2px; font-size: 12px; }
+.ev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 12px; margin-top: 6px; }
+
+details.table-view { margin-top: 8px; }
+details.table-view summary { cursor: pointer; color: var(--ink-2); font-size: 12px; }
+.table-scroll { overflow-x: auto; margin-top: 6px; }
+
+.about h3 { font-size: 14px; margin: 14px 0 4px; }
+.about dl { display: grid; grid-template-columns: minmax(160px, max-content) 1fr; gap: 4px 14px; margin: 0; font-size: 13px; }
+.about dt { color: var(--ink-2); }
+.about dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .about dl { grid-template-columns: 1fr; } .about dd { margin-bottom: 6px; } }
+.check-ok { font-weight: 600; }
+
+#loader .drop { margin-top: 10px; border: 2px dashed var(--axis); border-radius: 10px; padding: 18px; text-align: center; color: var(--ink-2); }
+#loader .drop.over { background: var(--wash); }
+#loader pre { background: var(--wash); padding: 8px 10px; border-radius: 8px; overflow-x: auto; }
+.error { color: var(--ink); font-weight: 600; }
+
+#tip { position: fixed; z-index: 20; pointer-events: none; background: var(--surface); color: var(--ink);
+       border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+       padding: 7px 10px; font-size: 12px; max-width: 300px; }
+#tip .tip-value { font-weight: 650; font-size: 13px; font-variant-numeric: tabular-nums; }
+#tip .tip-key { display: inline-block; width: 12px; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
+#tip .tip-label { color: var(--ink-2); }
+#tip .tip-line { font-variant-numeric: tabular-nums; }
+
+@media print {
+  .theme, .map-tools, details.table-view summary, #loader { display: none; }
+  .filters { position: static; }
+  .card { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>OmniFlow Real: traffic-signal control in downtown DeLand</h1>
+      <p class="sub" id="subtitle">Simulation results from the OmniFlow Real repository.</p>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="theme" role="group" aria-label="Colour theme">
+      <button type="button" data-theme-choice="auto">Auto</button>
+      <button type="button" data-theme-choice="light">Light</button>
+      <button type="button" data-theme-choice="dark">Dark</button>
+    </div>
+  </header>
+
+  <section class="card" id="loader" hidden aria-labelledby="loader-title">
+    <h2 id="loader-title">Load the results</h2>
+    <p class="note" id="loader-reason"></p>
+    <p class="note">A browser does not let a page opened straight from disk read other files. Either
+      start a small web server in the repository folder (Windows PowerShell, macOS or Linux):</p>
+    <pre><code>uv run python -m http.server 8000 --bind 127.0.0.1</code></pre>
+    <p class="note">and open <code>http://127.0.0.1:8000/dashboard/</code>, or choose the files here:
+      <code>results/m7_export/omniflow_dashboard.json</code> (needed) and
+      <code>results/m7_export/deland_roads.geojson</code> (for the street map).</p>
+    <input type="file" id="file-input" accept=".json,.geojson,application/json" multiple>
+    <div class="drop" id="drop">or drop the files here</div>
+    <p class="note error" id="loader-error" role="alert"></p>
+  </section>
+
+  <div id="app" hidden>
+    <section class="card" id="status" aria-labelledby="status-title"></section>
+
+    <section class="card" aria-labelledby="map-title">
+      <h2 id="map-title">The signalized intersections</h2>
+      <p class="note" id="map-note"></p>
+      <div class="map-layout">
+        <div>
+          <div class="map-wrap" id="map-wrap" tabindex="0" aria-label="Street map of the study area. Drag or use the arrow keys to move, plus and minus to zoom.">
+            <svg id="map" role="group" aria-labelledby="map-title"></svg>
+            <div class="map-tools">
+              <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+              <button type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>
+              <button type="button" id="zoom-reset" class="small" aria-label="Show the whole study area">All</button>
+            </div>
+          </div>
+          <p class="map-caption" id="map-caption"></p>
+        </div>
+        <div class="side">
+          <div class="detail" id="signal-detail" aria-live="polite"></div>
+          <div class="side-scroll"><table class="signal-list" id="signal-list"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="filters" role="group" aria-label="Choices for the charts below">
+      <label>Scenario <select id="f-scenario"></select></label>
+      <label>Measure <select id="f-metric"></select></label>
+      <label>Compare against <select id="f-reference"></select></label>
+    </div>
+    <p class="context" id="context"></p>
+
+    <section class="card" aria-labelledby="main-title">
+      <h2 id="main-title">Controllers compared</h2>
+      <p class="note" id="main-note"></p>
+      <p class="summary" id="main-summary"></p>
+      <div class="legend" id="main-legend"></div>
+      <div id="main-chart"></div>
+      <details class="table-view"><summary>Table view (every seed)</summary><div class="table-scroll" id="main-table"></div></details>
+    </section>
+
+    <section class="card" aria-labelledby="diff-title">
+      <h2 id="diff-title">Paired differences</h2>
+      <p class="note" id="diff-note"></p>
+      <p class="summary" id="diff-summary"></p>
+      <div id="diff-chart"></div>
+      <details class="table-view"><summary>Table view</summary><div class="table-scroll" id="diff-table"></div></details>
+    </section>
+
+    <section class="card" aria-labelledby="multi-title">
+      <h2 id="multi-title">Every scenario at a glance</h2>
+      <p class="note" id="multi-note"></p>
+      <div class="multiples" id="multiples"></div>
+      <details class="table-view"><summary>Table view</summary><div class="table-scroll" id="multi-table"></div></details>
+    </section>
+
+    <section class="card" aria-labelledby="ev-title">
+      <h2 id="ev-title">Emergency vehicles: delay with and without signal priority</h2>
+      <p class="note" id="ev-note"></p>
+      <div class="legend" id="ev-legend"></div>
+      <div class="ev-grid" id="ev-grid"></div>
+      <details class="table-view"><summary>Table view</summary><div class="table-scroll" id="ev-table"></div></details>
+    </section>
+
+    <section class="card about" aria-labelledby="about-title">
+      <h2 id="about-title">About these numbers</h2>
+      <div id="about"></div>
+    </section>
+  </div>
+</div>
+<div id="tip" role="tooltip" hidden></div>
+
+<script>
+"use strict";
+/*
+  OmniFlow Real dashboard (M7).
+
+  One file: no libraries, no build step, no web map tiles, and (see the Content-Security-Policy
+  in <head>) no request to any server except the one that serves the page. It reads two files
+  that the repository's scripts write:
+
+    ../results/m7_export/omniflow_dashboard.json   scripts/m7_export_dashboard.py
+    ../results/m7_export/deland_roads.geojson      scripts/m7_export_roads.py
+
+  Open it through a local web server started in the repository folder:
+
+    uv run python -m http.server 8000 --bind 127.0.0.1    then http://127.0.0.1:8000/dashboard/
+
+  Every number on the page is read from those files. The page computes one thing itself: the
+  paired difference between two controllers (Student t, as omniflow.metrics.stats does), and
+  when it loads it checks that calculation against the comparisons the export already holds.
+  Text from the files is always inserted with textContent, never as HTML.
+*/
+
+const SUPPORTED_SCHEMA = "0.1";   // major.minor of the export format this page was written for
+const DEFAULT_DATA_URL = "../results/m7_export/omniflow_dashboard.json";
+const DEFAULT_ROADS_URL = "../results/m7_export/deland_roads.geojson";
+const SVGNS = "http://www.w3.org/2000/svg";
+const SELF_CHECK_TOLERANCE = 0.002;   // the export rounds its comparisons to 3 decimals
+
+// 0.975 quantiles of Student's t for 1 to 30 degrees of freedom (scipy.stats.t.ppf).
+const T975 = [12.706205, 4.302653, 3.182446, 2.776445, 2.570582, 2.446912, 2.364624, 2.306004,
+  2.262157, 2.228139, 2.200985, 2.178813, 2.160369, 2.144787, 2.13145, 2.119905, 2.109816,
+  2.100922, 2.093024, 2.085963, 2.079614, 2.073873, 2.068658, 2.063899, 2.059539, 2.055529,
+  2.051831, 2.048407, 2.04523, 2.042272];
+const Z975 = 1.959963984540054;
+
+const state = {
+  data: null, roads: null, idx: null, notes: [],
+  scenario: null, metric: null, reference: null, signal: null,
+  map: null, view: { z: 1, tx: 0, ty: 0 },
+};
+
+/* ------------------------------------------------------------------ small DOM helpers */
+
+/** Create an HTML element. Strings become text nodes, so data can never inject markup. */
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const child of children.flat()) {
+    if (child == null || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+/** Create an SVG element and, if given, append it to a parent. */
+function sv(tag, attrs = {}, parent = null) {
+  const node = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) node.setAttribute(k, String(v));
+  if (parent) parent.append(node);
+  return node;
+}
+
+function svText(parent, x, y, text, attrs = {}) {
+  const node = sv("text", { x, y, ...attrs }, parent);
+  node.textContent = text;
+  return node;
+}
+
+const byId = (id) => document.getElementById(id);
+
+/* ------------------------------------------------------------------ numbers */
+
+const isShare = (metric) => /^share/.test(metric.unit);
+const unitText = (metric) => (isShare(metric) ? "%" : metric.unit);
+const scaled = (metric, v) => (isShare(metric) ? v * 100 : v);
+const minus = (text) => text.replace(/^-/, "\u2212");
+
+function fixed(v, decimals) {
+  return v.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+/** Short form for labels: shares as percentages, fewer decimals for bigger numbers. */
+function fmt(metric, v, signed = false) {
+  if (!Number.isFinite(v)) return "n/a";
+  if (v === 0) return "0";
+  const x = scaled(metric, v);
+  const a = Math.abs(x);
+  const d = isShare(metric) ? 1 : a >= 1000 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3;
+  const text = minus(fixed(x, d));
+  return signed && x > 0 ? "+" + text : text;
+}
+
+/** Full precision as exported, for tables and tooltips. */
+function fmtPrecise(metric, v, signed = false) {
+  if (!Number.isFinite(v)) return "n/a";
+  const x = scaled(metric, v);
+  const text = minus(x.toLocaleString("en-US", { maximumFractionDigits: isShare(metric) ? 2 : 4 }));
+  return signed && x > 0 ? "+" + text : text;
+}
+
+function withUnit(metric, text) {
+  const unit = unitText(metric);
+  return unit === "%" ? `${text} %` : `${text} ${unit}`;
+}
+
+function niceStep(span, count) {
+  const raw = span / Math.max(count, 1);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const f = raw / mag;
+  return (f >= 7.5 ? 10 : f >= 3.5 ? 5 : f >= 1.5 ? 2 : 1) * mag;
+}
+
+/** A linear axis whose ends and ticks sit on round numbers. */
+function niceScale(lo, hi, count, includeZero) {
+  if (includeZero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  if (!(hi > lo)) {   // every value equal: give the axis some width (0 to 1 for all zeros)
+    if (lo === 0) hi = 1;
+    else { const pad = Math.abs(hi) * 0.1; lo -= pad; hi += pad; }
+  }
+  const step = niceStep(hi - lo, count);
+  const d0 = Math.floor(lo / step + 1e-9) * step;
+  const d1 = Math.ceil(hi / step - 1e-9) * step;
+  const ticks = [];
+  for (let i = 0; d0 + i * step <= d1 + step * 1e-6; i++) ticks.push(Number((d0 + i * step).toPrecision(12)));
+  return { d0, d1, step, ticks };
+}
+
+function tickText(metric, v, step) {
+  const decimals = Math.max(0, -Math.floor(Math.log10(scaled(metric, step)) + 1e-9));
+  return minus(fixed(scaled(metric, v), decimals));
+}
+
+/* ------------------------------------------------------------------ statistics */
+
+/** Sum with error compensation (Neumaier), so the result does not depend on the order. */
+function exactSum(xs) {
+  let sum = 0, c = 0;
+  for (const x of xs) {
+    const t = sum + x;
+    c += Math.abs(sum) >= Math.abs(x) ? (sum - t) + x : (x - t) + sum;
+    sum = t;
+  }
+  return sum + c;
+}
+
+/** 0.975 quantile of Student's t: a table up to 30, then the Cornish-Fisher series (error < 1e-7). */
+function tCritical(df) {
+  if (!(df >= 1)) return NaN;
+  if (df <= 30) return T975[Math.round(df) - 1];
+  const z = Z975, v = df;
+  return z + (z ** 3 + z) / (4 * v) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * v ** 2)
+    + (3 * z ** 7 + 19 * z ** 5 + 17 * z ** 3 - 15 * z) / (384 * v ** 3)
+    + (79 * z ** 9 + 776 * z ** 7 + 1482 * z ** 5 - 1920 * z ** 3 - 945 * z) / (92160 * v ** 4);
+}
+
+/** Mean and 95% confidence interval (Student t), the same method as omniflow.metrics.stats.mean_ci. */
+function meanCI(xs) {
+  const n = xs.length;
+  const mean = exactSum(xs) / n;
+  const sd = Math.sqrt(exactSum(xs.map((x) => (x - mean) ** 2)) / (n - 1));
+  const half = tCritical(n - 1) * sd / Math.sqrt(n);
+  return { mean, low: mean - half, high: mean + half, n };
+}
+
+/** Seed-by-seed difference a - b (both saw identical traffic on each seed) and its interval. */
+function pairedDifference(a, b) {
+  const bySeed = new Map(b.seeds.map((seed, i) => [seed, b.per_seed[i]]));
+  const diffs = [], seeds = [];
+  a.seeds.forEach((seed, i) => {
+    if (bySeed.has(seed)) { diffs.push(a.per_seed[i] - bySeed.get(seed)); seeds.push(seed); }
+  });
+  if (diffs.length < 2) return null;
+  return { ...meanCI(diffs), diffs, seeds };
+}
+
+/** The export's own wording: "<name> better" when the interval excludes zero. */
+function verdictOf(ci, metric, aName, bName) {
+  if (ci.low > 0 || ci.high < 0) {
+    const aLower = ci.high < 0;
+    return aLower === metric.lower_is_better ? `${aName} better` : `${bName} better`;
+  }
+  return "no clear difference";
+}
+
+/** Recompute every comparison the export holds and report whether this page agrees with it. */
+function selfCheck() {
+  const comparisons = state.data.comparisons || [];
+  const failures = [];
+  let largest = 0;
+  for (const c of comparisons) {
+    const a = result(c.scenario, c.a, c.metric), b = result(c.scenario, c.b, c.metric);
+    const metric = state.idx.metrics.get(c.metric);
+    const p = a && b && metric ? pairedDifference(a, b) : null;
+    if (!p) { failures.push(`${c.a} vs ${c.b} (${c.metric}): values missing`); continue; }
+    const gap = Math.max(Math.abs(p.mean - c.mean_a_minus_b), Math.abs(p.low - c.ci95_low),
+      Math.abs(p.high - c.ci95_high));
+    largest = Math.max(largest, gap);
+    const verdict = verdictOf(p, metric, c.a, c.b);
+    if (gap > SELF_CHECK_TOLERANCE || verdict !== c.verdict) {
+      failures.push(`${c.a} vs ${c.b} (${c.metric}, ${c.scenario})`);
+    }
+  }
+  return { checked: comparisons.length, failures, largest };
+}
+
+/* ------------------------------------------------------------------ data access */
+
+const key = (...parts) => parts.join("|");
+const result = (scenario, controller, metric) => state.idx.results.get(key(scenario, controller, metric));
+
+function buildIndex(d) {
+  const results = new Map();
+  for (const r of d.results) results.set(key(r.scenario, r.controller, r.metric), r);
+  const ev = new Map();
+  for (const e of d.emergency_vehicles || []) ev.set(key(e.scenario, e.controller), e);
+  const families = [];
+  for (const c of d.controllers) if (!families.includes(c.family)) families.push(c.family);
+  return {
+    results, ev, families,
+    metrics: new Map(d.metrics.map((m) => [m.id, m])),
+    scenarios: new Map(d.scenarios.map((s) => [s.id, s])),
+    controllers: new Map(d.controllers.map((c) => [c.id, c])),
+  };
+}
+
+/** Colour follows the controller family and its fixed slot, never a rank. */
+function familyColor(controllerId) {
+  const c = state.idx.controllers.get(controllerId);
+  const i = c ? state.idx.families.indexOf(c.family) : -1;
+  return i >= 0 && i < 8 ? `var(--fam-${i + 1})` : "var(--ink-2)";
+}
+const hasPriority = (id) => Boolean(state.idx.controllers.get(id)?.emergency_priority);
+const displayName = (id) => id.replace("+priority", " + priority");
+
+function controllersIn(scenario, metric) {
+  return state.data.controllers.map((c) => c.id).filter((id) => state.idx.results.has(key(scenario, id, metric)));
+}
+
+/* ------------------------------------------------------------------ tooltip */
+
+function showTip(content, x, y) {
+  const tip = byId("tip");
+  tip.replaceChildren(...content);
+  tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  let left = x + 14, top = y + 14;
+  if (left + r.width > innerWidth - 8) left = x - r.width - 14;
+  if (top + r.height > innerHeight - 8) top = y - r.height - 14;
+  tip.style.left = `${Math.max(8, left)}px`;
+  tip.style.top = `${Math.max(8, top)}px`;
+}
+const hideTip = () => { byId("tip").hidden = true; };
+
+/** Tooltip on hover and on keyboard focus. Nested marks stop the event, so the innermost wins. */
+function bindTip(node, build) {
+  const move = (e) => { e.stopPropagation(); showTip(build(), e.clientX, e.clientY); };
+  node.addEventListener("pointerenter", move);
+  node.addEventListener("pointermove", move);
+  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("focus", () => { const r = node.getBoundingClientRect(); showTip(build(), r.left + r.width / 2, r.bottom); });
+  node.addEventListener("blur", hideTip);
+}
+
+function tipContent(value, label, lines = [], color = null) {
+  const head = el("div", { class: "tip-value" });
+  if (color) { const k = el("span", { class: "tip-key" }); k.style.borderTopColor = color; head.append(k); }
+  head.append(value);
+  return [head, el("div", { class: "tip-label", text: label }), ...lines.map((t) => el("div", { class: "tip-line", text: t }))];
+}
+
+/* ------------------------------------------------------------------ the dot chart */
+
+/**
+ * Rows of dots on one horizontal axis: a mean (large dot), its 95% interval (line) and,
+ * optionally, every seed (small dots). Each row is labelled, so identity never rests on colour.
+ * A hollow dot marks a controller with emergency-vehicle priority.
+ */
+function dotChart(container, opts) {
+  const {
+    rows, metric, width, rowH = 30, labelW = 160, valueW = 64, tickCount = 6,
+    includeZero = false, zeroLine = null, axisTitle = "", compact = false, ariaLabel = "",
+  } = opts;
+  const values = [];
+  for (const row of rows) for (const m of row.marks) {
+    values.push(m.low, m.high, m.mean, ...(m.seeds || []).map((s) => s.value));
+  }
+  const finite = values.filter(Number.isFinite);
+  if (!finite.length) { container.append(el("p", { class: "note", text: "No values to show." })); return null; }
+  const top = zeroLine ? 20 : 6;
+  const x0 = labelW + 12, x1 = width - valueW - (valueW ? 12 : 18);   // room for half of the last tick
+  // No more ticks than fit: about one per 60 px of plot, so the numbers never collide.
+  const ticks = Math.max(2, Math.min(tickCount, Math.floor((x1 - x0) / 60)));
+  const scale = niceScale(Math.min(...finite), Math.max(...finite), ticks, includeZero);
+  const X = (v) => x0 + (v - scale.d0) / (scale.d1 - scale.d0) * (x1 - x0);
+  const plotBottom = top + rows.length * rowH;
+  const height = plotBottom + (axisTitle ? 38 : 24);
+
+  const svg = sv("svg", { class: compact ? "chart compact" : "chart", width, height, viewBox: `0 0 ${width} ${height}`,
+    role: "group", "aria-label": ariaLabel });
+  container.append(svg);   // in the page first, so text can be measured
+  const grid = sv("g", {}, svg);
+  for (const t of scale.ticks) {
+    const x = Math.round(X(t)) + 0.5;
+    sv("line", { class: "gridline", x1: x, x2: x, y1: top, y2: plotBottom }, grid);
+    svText(grid, x, plotBottom + 15, tickText(metric, t, scale.step), { class: "tick", "text-anchor": "middle" });
+  }
+  sv("line", { class: "axis-line", x1: x0, x2: x1, y1: plotBottom + 0.5, y2: plotBottom + 0.5 }, grid);
+  if (axisTitle) svText(grid, (x0 + x1) / 2, plotBottom + 32, axisTitle, { class: "axis-title", "text-anchor": "middle" });
+  if (zeroLine) {
+    const x = X(0);
+    sv("line", { class: "ref-line", x1: x, x2: x, y1: top - 6, y2: plotBottom }, svg);
+    svText(svg, x, top - 9, zeroLine, { class: "ref-label", "text-anchor": "middle" });
+  }
+
+  rows.forEach((row, i) => {
+    const yTop = top + i * rowH, y = yTop + rowH / 2;
+    const g = sv("g", { class: "row", tabindex: compact ? null : 0, role: "img", "aria-label": row.aria }, svg);
+    sv("rect", { class: "row-bg", x: 0, y: yTop + 1, width, height: rowH - 2, rx: 4 }, g);
+    const label = svText(g, labelW, y, row.label, { class: "row-label", "text-anchor": "end", "dominant-baseline": "central" });
+    if (row.label.includes(" + ") && label.getComputedTextLength() > labelW - 2) {   // too long: two lines
+      const [first, ...rest] = row.label.split(" + ");
+      label.textContent = "";
+      for (const [text, dy] of [[first, -7], [`+ ${rest.join(" + ")}`, 7]]) {
+        const span = sv("tspan", { x: labelW, y: y + dy }, label);
+        span.textContent = text;
+      }
+    }
+    for (const m of row.marks) {
+      const my = y + (m.dy || 0);
+      if (Number.isFinite(m.low) && Number.isFinite(m.high)) {
+        sv("line", { x1: X(m.low), x2: X(m.high), y1: my, y2: my, stroke: row.color, "stroke-width": 2, "stroke-linecap": "round" }, g);
+      }
+      (m.seeds || []).forEach((s, k) => {
+        const sy = my + ((k % 5) - 2) * 2.2;
+        sv("circle", { cx: X(s.value), cy: sy, r: 3.5, fill: row.color, "fill-opacity": 0.42 }, g);
+        const hit = sv("circle", { cx: X(s.value), cy: sy, r: 8, fill: "transparent" }, g);
+        if (s.tip) bindTip(hit, s.tip);
+      });
+      if (m.hollow) sv("circle", { cx: X(m.mean), cy: my, r: 5.5, fill: "var(--surface)", stroke: row.color, "stroke-width": 2.5 }, g);
+      else sv("circle", { cx: X(m.mean), cy: my, r: 6, fill: row.color, stroke: "var(--surface)", "stroke-width": 2 }, g);
+      if (m.tip) bindTip(sv("circle", { cx: X(m.mean), cy: my, r: 11, fill: "transparent" }, g), m.tip);
+    }
+    if (valueW && row.valueLabel) {
+      svText(g, x1 + 12, y, row.valueLabel, { class: "value-label", "dominant-baseline": "central" });
+    }
+    if (row.tip) bindTip(g, row.tip);
+  });
+  return svg;
+}
+
+function legendItem(kind, text, color = "var(--ink-2)") {
+  const svg = sv("svg", { width: 22, height: 14, "aria-hidden": "true" });
+  if (kind === "dot") sv("circle", { cx: 11, cy: 7, r: 5.5, fill: color }, svg);
+  if (kind === "ring") sv("circle", { cx: 11, cy: 7, r: 4.8, fill: "none", stroke: color, "stroke-width": 2.2 }, svg);
+  if (kind === "seeds") for (const [cx, cy] of [[5, 9], [11, 5], [17, 8]]) sv("circle", { cx, cy, r: 3, fill: color, "fill-opacity": 0.42 }, svg);
+  if (kind === "line") { sv("line", { x1: 2, x2: 20, y1: 7, y2: 7, stroke: color, "stroke-width": 2, "stroke-linecap": "round" }, svg); }
+  return el("span", {}, svg, text);
+}
+
+function familyLegend(ids) {
+  const seen = new Map();
+  for (const id of ids) {
+    const c = state.idx.controllers.get(id);
+    if (c && !seen.has(c.family)) seen.set(c.family, id);
+  }
+  return [...seen.entries()].map(([family, id]) => legendItem("dot", family, familyColor(id)));
+}
+
+function chartWidth(container) {
+  return Math.max(300, Math.floor(container.getBoundingClientRect().width));
+}
+
+function table(headers, rows) {
+  return el("table", {},
+    el("thead", {}, el("tr", {}, headers.map((h) => el("th", { scope: "col", text: h })))),
+    el("tbody", {}, rows.map((r) => el("tr", {}, r.map((cell, i) => (i === 0 ? el("th", { scope: "row", class: "left", text: cell }) : el("td", { text: cell })))))));
+}
+
+/* ------------------------------------------------------------------ header, warnings, filters */
+
+function renderHeader() {
+  const d = state.data;
+  byId("subtitle").textContent = d.project?.study_area || "";
+  const chips = [el("span", { class: "chip", text: `${d.intersections.length} signals` }),
+    el("span", { class: "chip", text: `${d.scenarios.length} scenarios` }),
+    el("span", { class: "chip", text: `${d.controllers.length} controllers` }),
+    el("span", { class: "chip", text: `${(d.experiment?.test_seeds || []).length} test seeds each` })];
+  const provisional = /^provisional/.test(d.format_status || "");
+  chips.push(el("span", { class: "chip", title: d.format_status || "",
+    text: `export format ${d.schema_version}${provisional ? " (provisional)" : ""}` }));
+  byId("chips").replaceChildren(...chips);
+}
+
+function warningIcon() {
+  const svg = sv("svg", { width: 18, height: 18, viewBox: "0 0 18 18", "aria-hidden": "true" });
+  sv("path", { d: "M9 1.8 17 16H1Z", fill: "var(--warning)", stroke: "#0b0b0b", "stroke-width": 1, "stroke-linejoin": "round" }, svg);
+  sv("rect", { x: 8.2, y: 6.3, width: 1.6, height: 5, rx: 0.8, fill: "#0b0b0b" }, svg);
+  sv("circle", { cx: 9, cy: 13.4, r: 0.95, fill: "#0b0b0b" }, svg);
+  return svg;
+}
+
+function renderStatus() {
+  const items = [...state.notes, ...(state.data.warnings || [])];
+  byId("status").replaceChildren(
+    el("div", { class: "warn-head", id: "status-title" }, warningIcon(), "Read this first"),
+    el("ul", { class: "warn-list" }, items.map((w) => el("li", { text: w }))),
+  );
+}
+
+function fillSelect(select, options, value) {
+  select.replaceChildren(...options.map(([v, label]) => el("option", { value: v, text: label })));
+  select.value = value;
+}
+
+function renderFilters() {
+  const d = state.data;
+  fillSelect(byId("f-scenario"), d.scenarios.map((s) => [s.id, s.title]), state.scenario);
+  fillSelect(byId("f-metric"), d.metrics.map((m) => [m.id, m.label]), state.metric);
+  const ids = controllersIn(state.scenario, state.metric);
+  if (!ids.includes(state.reference)) state.reference = ids[0] || null;
+  fillSelect(byId("f-reference"), ids.map((id) => [id, displayName(id)]), state.reference);
+}
+
+function scenarioTags(s) {
+  const tags = [];
+  if (s.built_on_over_capacity_peak) tags.push("over capacity");
+  if (s.contains_placeholder_data) tags.push("placeholder data");
+  return tags;
+}
+
+function renderContext() {
+  const s = state.idx.scenarios.get(state.scenario), m = state.idx.metrics.get(state.metric);
+  const direction = m.lower_is_better ? "lower is better" : "higher is better";
+  byId("context").replaceChildren(
+    el("strong", { text: s.title }), ": ", s.description,
+    ...scenarioTags(s).map((t) => el("span", { class: "tag", text: t })),
+    el("br"),
+    el("strong", { text: `${m.label} (${unitText(m)}, ${direction})` }), ": ", m.definition,
+  );
+}
+
+/* ------------------------------------------------------------------ chart sections */
+
+function seedTip(metric, id, seed, value) {
+  return () => tipContent(withUnit(metric, fmtPrecise(metric, value)), `${displayName(id)}, seed ${seed}`, [], familyColor(id));
+}
+
+function renderMain() {
+  const m = state.idx.metrics.get(state.metric), s = state.idx.scenarios.get(state.scenario);
+  const ids = controllersIn(state.scenario, state.metric);
+  const rows = ids.map((id) => {
+    const r = result(state.scenario, id, state.metric);
+    const color = familyColor(id);
+    const ci = `95% interval ${fmtPrecise(m, r.ci95_low)} to ${withUnit(m, fmtPrecise(m, r.ci95_high))}`;
+    const tip = () => tipContent(withUnit(m, fmtPrecise(m, r.mean)), `${displayName(id)}: mean over ${r.n_seeds} seeds`,
+      [ci, `seeds from ${fmtPrecise(m, Math.min(...r.per_seed))} to ${withUnit(m, fmtPrecise(m, Math.max(...r.per_seed)))}`], color);
+    return {
+      label: displayName(id), color, tip, valueLabel: fmt(m, r.mean),
+      aria: `${displayName(id)}: mean ${withUnit(m, fmtPrecise(m, r.mean))}, ${ci}, ${r.n_seeds} seeds`,
+      marks: [{ mean: r.mean, low: r.ci95_low, high: r.ci95_high, hollow: hasPriority(id),
+        seeds: r.per_seed.map((v, k) => ({ value: v, tip: seedTip(m, id, r.seeds[k], v) })) }],
+    };
+  });
+  const nSeeds = [...new Set(ids.map((id) => result(state.scenario, id, state.metric).n_seeds))].join(" or ");
+  byId("main-title").textContent = `Controllers compared: ${m.label.toLowerCase()}, ${s.title}`;
+  byId("main-note").textContent = `Large dot: mean over ${nSeeds} test seeds (the same traffic for every controller); line: its 95% interval; small dots: single seeds. Overlapping lines do not prove a tie: the paired differences below are the sharper test.`;
+
+  const means = ids.map((id) => [id, result(state.scenario, id, state.metric).mean]);
+  const lowest = means.reduce((a, b) => (b[1] < a[1] ? b : a)), highest = means.reduce((a, b) => (b[1] > a[1] ? b : a));
+  byId("main-summary").replaceChildren(
+    "Lowest mean: ", el("strong", { text: displayName(lowest[0]) }), ` (${withUnit(m, fmt(m, lowest[1]))}). `,
+    "Highest mean: ", el("strong", { text: displayName(highest[0]) }), ` (${withUnit(m, fmt(m, highest[1]))}). `,
+    m.lower_is_better ? "Lower is better for this measure." : "Higher is better for this measure.");
+
+  const legend = familyLegend(ids);
+  legend.push(legendItem("seeds", "one test seed"));
+  if (ids.some(hasPriority)) legend.push(legendItem("dot", "without priority"), legendItem("ring", "with emergency-vehicle priority"));
+  byId("main-legend").replaceChildren(...legend);
+
+  const box = byId("main-chart");
+  box.replaceChildren();
+  const width = chartWidth(box);
+  dotChart(box, { rows, metric: m, width, labelW: width < 420 ? 112 : width < 520 ? 128 : 170, valueW: 64,
+    tickCount: Math.max(3, Math.floor(width / 110)), axisTitle: `${m.label} (${unitText(m)})`,
+    ariaLabel: `${m.label} by controller, ${s.title}` });
+
+  const seeds = result(state.scenario, ids[0], state.metric).seeds;
+  byId("main-table").replaceChildren(table(
+    ["Controller", `Mean (${unitText(m)})`, "95% low", "95% high", "Seeds", ...seeds.map((x) => `seed ${x}`)],
+    ids.map((id) => {
+      const r = result(state.scenario, id, state.metric);
+      return [displayName(id), fmtPrecise(m, r.mean), fmtPrecise(m, r.ci95_low), fmtPrecise(m, r.ci95_high),
+        String(r.n_seeds), ...r.per_seed.map((v) => fmtPrecise(m, v))];
+    })));
+}
+
+function renderDiff() {
+  const m = state.idx.metrics.get(state.metric), s = state.idx.scenarios.get(state.scenario);
+  const ref = state.reference;
+  const refRow = ref && result(state.scenario, ref, state.metric);
+  const box = byId("diff-chart");
+  box.replaceChildren();
+  byId("diff-title").textContent = `Paired differences against ${ref ? displayName(ref) : "a reference"}`;
+  byId("diff-note").textContent = `Each controller minus ${ref ? displayName(ref) : "the reference"}, seed by seed (on each seed both saw identical traffic), with the 95% interval of the mean difference. Your browser computes this from the per-seed values in the export, with the same Student t method as the repository's Python code; no correction for making several comparisons at once.`;
+  if (!refRow) { byId("diff-summary").textContent = "No reference controller in this scenario."; byId("diff-table").replaceChildren(); return; }
+
+  const entries = [];
+  for (const id of controllersIn(state.scenario, state.metric)) {
+    if (id === ref) continue;
+    const p = pairedDifference(result(state.scenario, id, state.metric), refRow);
+    if (p) entries.push({ id, p, verdict: verdictOf(p, m, id, ref) });
+  }
+  const groups = { lower: [], higher: [], none: [] };
+  for (const e of entries) groups[e.p.high < 0 ? "lower" : e.p.low > 0 ? "higher" : "none"].push(displayName(e.id));
+  const list = (xs) => (xs.length ? xs.join(", ") : "none");
+  const better = m.lower_is_better ? "lower" : "higher";
+  byId("diff-summary").replaceChildren(
+    el("strong", { text: `Clearly lower than ${displayName(ref)}: ` }), list(groups.lower), ". ",
+    el("strong", { text: "Clearly higher: " }), list(groups.higher), ". ",
+    el("strong", { text: "No clear difference: " }), list(groups.none), `. For this measure ${better} is better.`);
+
+  const rows = entries.map(({ id, p, verdict }) => {
+    const color = familyColor(id);
+    const ci = `95% interval ${fmtPrecise(m, p.low, true)} to ${withUnit(m, fmtPrecise(m, p.high, true))}`;
+    return {
+      label: displayName(id), color, valueLabel: fmt(m, p.mean, true),
+      aria: `${displayName(id)} minus ${displayName(ref)}: ${withUnit(m, fmtPrecise(m, p.mean, true))}, ${ci}: ${verdict}`,
+      tip: () => tipContent(withUnit(m, fmtPrecise(m, p.mean, true)), `${displayName(id)} minus ${displayName(ref)}, mean of ${p.n} seeds`, [ci, `Verdict: ${verdict}`], color),
+      marks: [{ mean: p.mean, low: p.low, high: p.high, hollow: hasPriority(id),
+        seeds: p.diffs.map((v, k) => ({ value: v, tip: () => tipContent(withUnit(m, fmtPrecise(m, v, true)), `${displayName(id)} minus ${displayName(ref)}, seed ${p.seeds[k]}`, [], color) })) }],
+    };
+  });
+  if (!rows.length) return;
+  const width = chartWidth(box);
+  dotChart(box, { rows, metric: m, width, labelW: width < 420 ? 112 : width < 520 ? 128 : 170, valueW: 70, includeZero: true,
+    zeroLine: `no difference (0 ${unitText(m)})`, tickCount: Math.max(3, Math.floor(width / 110)),
+    axisTitle: `Difference: controller minus ${displayName(ref)} (${unitText(m)})`,
+    ariaLabel: `Paired differences against ${displayName(ref)}, ${m.label}, ${s.title}` });
+  byId("diff-table").replaceChildren(table(
+    ["Controller", `Mean difference (${unitText(m)})`, "95% low", "95% high", "Seeds", "Verdict"],
+    entries.map(({ id, p, verdict }) => [displayName(id), fmtPrecise(m, p.mean, true), fmtPrecise(m, p.low, true),
+      fmtPrecise(m, p.high, true), String(p.n), verdict])));
+}
+
+function renderMultiples() {
+  const m = state.idx.metrics.get(state.metric);
+  byId("multi-title").textContent = `Every scenario at a glance: ${m.label.toLowerCase()}`;
+  byId("multi-note").textContent = "Each panel has its own scale, so compare the order of the controllers, not the positions across panels. Controllers without emergency priority only; choose an emergency scenario above to see the priority variants. Select a panel title to show that scenario in the charts above.";
+  const box = byId("multiples");
+  box.replaceChildren();
+  const baseIds = state.data.controllers.filter((c) => !c.emergency_priority).map((c) => c.id);
+  const tableRows = baseIds.map((id) => [displayName(id)]);
+  for (const s of state.data.scenarios) {
+    const ids = baseIds.filter((id) => result(s.id, id, state.metric));
+    const panel = el("div", { class: s.id === state.scenario ? "panel current" : "panel" });
+    const title = el("button", { class: "panel-title", type: "button", text: s.title,
+      onclick: () => { setScenario(s.id); byId("f-scenario").focus(); } });
+    panel.append(el("div", {}, title, ...scenarioTags(s).map((t) => el("span", { class: "tag", text: t }))));
+    box.append(panel);
+    if (!ids.length) { panel.append(el("p", { class: "note", text: "No results for this measure." })); continue; }
+    const rows = ids.map((id) => {
+      const r = result(s.id, id, state.metric), color = familyColor(id);
+      return { label: displayName(id), color, aria: `${displayName(id)}: ${withUnit(m, fmtPrecise(m, r.mean))}`,
+        marks: [{ mean: r.mean, low: r.ci95_low, high: r.ci95_high,
+          tip: () => tipContent(withUnit(m, fmtPrecise(m, r.mean)), `${displayName(id)}, ${s.title}`,
+            [`95% interval ${fmtPrecise(m, r.ci95_low)} to ${withUnit(m, fmtPrecise(m, r.ci95_high))}`], color) }] };
+    });
+    dotChart(panel, { rows, metric: m, width: chartWidth(panel) - 22, rowH: 22, labelW: 84, valueW: 0, tickCount: 3, compact: true,
+      ariaLabel: `${m.label}, ${s.title}` });
+    baseIds.forEach((id, i) => { const r = result(s.id, id, state.metric); tableRows[i].push(r ? fmtPrecise(m, r.mean) : "n/a"); });
+  }
+  byId("multi-table").replaceChildren(table(["Controller", ...state.data.scenarios.map((s) => `${s.title} (${unitText(m)})`)], tableRows));
+}
+
+function renderEmergency() {
+  const box = byId("ev-grid");
+  box.replaceChildren();
+  const evs = state.data.emergency_vehicles || [];
+  if (!evs.length) { byId("ev-note").textContent = "The export has no emergency-vehicle results."; return; }
+  const perRun = evs[0].vehicles / evs[0].n_seeds;
+  byId("ev-note").textContent = `Mean delay per emergency vehicle (time waiting to enter the network plus time lost on the road), averaged over ${evs[0].n_seeds} seeds with its 95% interval; ${perRun} emergency vehicles per run. Each panel has its own scale. This chart has its own measure, so the choices above do not change it.`;
+  byId("ev-legend").replaceChildren(legendItem("dot", "without priority"), legendItem("ring", "with priority (signals hold or give green)"), legendItem("line", "95% interval"));
+  const delayMetric = { id: "ev_delay", unit: "s", label: "Delay per emergency vehicle", lower_is_better: true };
+  const scenarioIds = [...new Set(evs.map((e) => e.scenario))];
+  const tableRows = [];
+  // Create every panel first, then draw: the grid sizes a panel by how many panels exist.
+  const panels = scenarioIds.map((sid) => {
+    const s = state.idx.scenarios.get(sid) || { title: sid, description: "" };
+    const panel = el("div", { class: "panel" }, el("div", { class: "panel-title", text: s.title }), el("p", { class: "note", text: s.description }));
+    box.append(panel);
+    return { sid, s, panel };
+  });
+  for (const { sid, s, panel } of panels) {
+    const bases = state.data.controllers.filter((c) => !c.emergency_priority && state.idx.ev.has(key(sid, c.id)));
+    const rows = bases.map((c) => {
+      const color = familyColor(c.id);
+      const variants = [state.idx.ev.get(key(sid, c.id)), state.data.controllers.filter((p) => p.emergency_priority && p.base === c.id)
+        .map((p) => state.idx.ev.get(key(sid, p.id))).find(Boolean)].filter(Boolean);
+      const marks = variants.map((e, k) => {
+        const prio = hasPriority(e.controller);
+        const lines = [`95% interval ${fmtPrecise(delayMetric, e.ci95_low)} to ${fmtPrecise(delayMetric, e.ci95_high)} s`,
+          `entered the network: ${e.entered} of ${e.vehicles}; finished: ${e.finished} of ${e.vehicles} (all seeds)`];
+        tableRows.push([`${displayName(e.controller)}, ${s.title}`, fmtPrecise(delayMetric, e.mean_delay_s), fmtPrecise(delayMetric, e.ci95_low),
+          fmtPrecise(delayMetric, e.ci95_high), `${e.entered} of ${e.vehicles}`, `${e.finished} of ${e.vehicles}`]);
+        return { mean: e.mean_delay_s, low: e.ci95_low, high: e.ci95_high, hollow: prio, dy: variants.length > 1 ? (k ? 5 : -5) : 0,
+          tip: () => tipContent(`${fmtPrecise(delayMetric, e.mean_delay_s)} s`, `${displayName(e.controller)}, ${s.title}`, lines, color) };
+      });
+      const aria = variants.map((e) => `${displayName(e.controller)} ${fmtPrecise(delayMetric, e.mean_delay_s)} s`).join("; ");
+      return { label: displayName(c.id), color, marks, aria };
+    });
+    dotChart(panel, { rows, metric: delayMetric, width: chartWidth(panel) - 22, rowH: 30, labelW: 92, valueW: 0, tickCount: 4,
+      axisTitle: "Delay per emergency vehicle (s)", ariaLabel: `Emergency-vehicle delay, ${s.title}` });
+  }
+  byId("ev-table").replaceChildren(table(["Controller, scenario", "Mean delay (s)", "95% low", "95% high", "Entered", "Finished"], tableRows));
+}
+
+/* ------------------------------------------------------------------ the map */
+
+function metresPerDegreeLatitude(lat) {
+  const r = lat * Math.PI / 180;
+  return 111132.954 - 559.822 * Math.cos(2 * r) + 1.175 * Math.cos(4 * r);
+}
+
+/** Join the segments of one street into longer lines (for placing its name). */
+function joinSegments(lines) {
+  const k = (p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+  const used = new Array(lines.length).fill(false);
+  const chains = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (used[i]) continue;
+    used[i] = true;
+    let chain = lines[i].slice();
+    for (let grown = true; grown;) {
+      grown = false;
+      for (let j = 0; j < lines.length; j++) {
+        if (used[j]) continue;
+        const seg = lines[j], head = k(chain[0]), tail = k(chain[chain.length - 1]);
+        if (k(seg[0]) === tail) chain = chain.concat(seg.slice(1));
+        else if (k(seg[seg.length - 1]) === tail) chain = chain.concat(seg.slice(0, -1).reverse());
+        else if (k(seg[seg.length - 1]) === head) chain = seg.slice(0, -1).concat(chain);
+        else if (k(seg[0]) === head) chain = seg.slice(1).reverse().concat(chain);
+        else continue;
+        used[j] = true;
+        grown = true;
+      }
+    }
+    chains.push(chain);
+  }
+  return chains;
+}
+
+const ROAD_GROUP = { primary: "primary", secondary: "secondary", tertiary: "tertiary" };
+const LABEL_RANK = { primary: 0, secondary: 1, tertiary: 2 };
+
+function setupMap() {
+  const d = state.data;
+  const points = d.intersections.map((i) => [i.lon, i.lat]);
+  const features = (state.roads?.features || []).filter((f) => f.geometry?.type === "LineString" && f.geometry.coordinates.length > 1);
+  for (const f of features) points.push(...f.geometry.coordinates);
+  let minLon = Math.min(...points.map((p) => p[0])), maxLon = Math.max(...points.map((p) => p[0]));
+  let minLat = Math.min(...points.map((p) => p[1])), maxLat = Math.max(...points.map((p) => p[1]));
+  if (!features.length) { const pad = 0.0015; minLon -= pad; maxLon += pad; minLat -= pad; maxLat += pad; }
+  const lat0 = (minLat + maxLat) / 2;
+  const mLat = metresPerDegreeLatitude(lat0), mLon = mLat * Math.cos(lat0 * Math.PI / 180);
+  // A local flat projection in metres: fine for a study area 2.7 km across (north stays up).
+  const project = ([lon, lat]) => [(lon - minLon) * mLon, (maxLat - lat) * mLat];
+  const roads = features.map((f) => ({ name: f.properties?.name || "", cls: f.properties?.road_class || "other",
+    pts: f.geometry.coordinates.map(project) }));
+  const byName = new Map();
+  for (const r of roads) {
+    if (!r.name || !(r.cls in LABEL_RANK)) continue;
+    const entry = byName.get(r.name) || { name: r.name, rank: LABEL_RANK[r.cls], lines: [] };
+    entry.rank = Math.min(entry.rank, LABEL_RANK[r.cls]);
+    entry.lines.push(r.pts);
+    byName.set(r.name, entry);
+  }
+  const labels = [...byName.values()].map((e) => ({ name: e.name, rank: e.rank, chains: joinSegments(e.lines) }))
+    .sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  state.map = { project, roads, labels, W: (maxLon - minLon) * mLon, H: (maxLat - minLat) * mLat, signals: [], fit: null, widths: new Map() };
+  state.view = { z: 1, tx: 0, ty: 0 };
+}
+
+function buildMap() {
+  const svg = byId("map");
+  svg.replaceChildren();
+  const map = state.map;
+  const roadsG = sv("g", { id: "map-roads" }, svg);
+  const order = ["minor", "tertiary", "secondary", "primary"];
+  const groups = Object.fromEntries(order.map((g) => [g, sv("g", {}, roadsG)]));
+  for (const r of map.roads) {
+    const group = ROAD_GROUP[r.cls] || "minor";
+    const dPath = r.pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join("");
+    sv("path", { d: dPath, class: `road rc-${group}`, "vector-effect": "non-scaling-stroke" }, groups[group]);
+  }
+  sv("g", { id: "map-labels" }, svg);
+  const signalsG = sv("g", { id: "map-signals" }, svg);
+  map.signals = state.data.intersections.map((i) => {
+    const g = sv("g", { class: "signal", tabindex: 0, role: "button", "aria-label": `Signal ${i.signal_no}: ${i.name}` }, signalsG);
+    sv("circle", { class: "ring", r: 13.5 }, g);
+    sv("circle", { r: 15, fill: "transparent" }, g);
+    sv("circle", { class: "disc", r: 9 }, g);
+    svText(g, 0, 0.5, String(i.signal_no), { class: "num" });
+    g.addEventListener("click", () => selectSignal(i.signal_no));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectSignal(i.signal_no); } });
+    bindTip(g, () => tipContent(i.name, `Signal ${i.signal_no}`, [`${i.approaches} approaches, ${i.phases} signal phases`]));
+    return { i, g, xy: map.project([i.lon, i.lat]) };
+  });
+  sv("g", { id: "map-overlay" }, svg);
+  updateMapView();
+  renderSignalSelection();
+}
+
+function mapFit() {
+  const rect = byId("map").getBoundingClientRect();
+  const pad = 22, map = state.map;
+  const s = Math.min((rect.width - 2 * pad) / map.W, (rect.height - 2 * pad) / map.H);
+  return { W: rect.width, H: rect.height, s, ox: (rect.width - map.W * s) / 2, oy: (rect.height - map.H * s) / 2 };
+}
+
+function updateMapView() {
+  const map = state.map;
+  if (!map) return;
+  const fit = mapFit();
+  if (!(fit.s > 0)) return;
+  map.fit = fit;
+  const { z, tx, ty } = state.view;
+  const k = fit.s * z;
+  const toScreen = (p) => [(fit.ox + p[0] * fit.s) * z + tx, (fit.oy + p[1] * fit.s) * z + ty];
+  byId("map-roads").setAttribute("transform", `matrix(${k} 0 0 ${k} ${fit.ox * z + tx} ${fit.oy * z + ty})`);
+  const markers = [];
+  for (const m of map.signals) {
+    const [x, y] = toScreen(m.xy);
+    m.g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    markers.push([x, y]);
+  }
+  placeStreetLabels(toScreen, fit, markers);
+  drawOverlay(fit, k);
+}
+
+function textWidth(name) {
+  const map = state.map;
+  if (!map.widths.has(name)) {
+    const t = svText(byId("map-labels"), -999, -999, name, { class: "street-label" });
+    map.widths.set(name, t.getComputedTextLength() || name.length * 6);
+    t.remove();
+  }
+  return map.widths.get(name);
+}
+
+function segDistance(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+function pointAlong(pts, cum, s) {
+  let i = 1;
+  while (i < cum.length - 1 && cum[i] < s) i++;
+  const span = cum[i] - cum[i - 1] || 1, t = (s - cum[i - 1]) / span;
+  return [pts[i - 1][0] + t * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + t * (pts[i][1] - pts[i - 1][1])];
+}
+
+/**
+ * Write street names along straight stretches that are clear of the signals and of other
+ * names. Main roads always; other through streets once the map is zoomed in.
+ */
+function placeStreetLabels(toScreen, fit, markers) {
+  const g = byId("map-labels");
+  g.replaceChildren();
+  const placed = [];
+  const centre = [fit.W / 2, fit.H / 2];
+  for (const label of state.map.labels) {
+    if (label.rank === 2 && state.view.z < 1.8) continue;
+    const w = textWidth(label.name) + 6;
+    let best = null;
+    for (const chain of label.chains) {
+      const pts = chain.map(toScreen);
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      const total = cum[cum.length - 1];
+      for (let s0 = 0; s0 + w <= total; s0 += 5) {
+        const a = pointAlong(pts, cum, s0), b = pointAlong(pts, cum, s0 + w);
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < w * 0.985) continue;   // only straight stretches
+        // On the line if there is room; otherwise just beside it (16 px), as printed maps do.
+        const nx = -(b[1] - a[1]) / w, ny = (b[0] - a[0]) / w;
+        for (const off of [0, 16, -16]) {
+          const a2 = [a[0] + nx * off, a[1] + ny * off], b2 = [b[0] + nx * off, b[1] + ny * off];
+          const mid = [(a2[0] + b2[0]) / 2, (a2[1] + b2[1]) / 2];
+          if (Math.min(a2[0], b2[0]) < 8 || Math.max(a2[0], b2[0]) > fit.W - 48 || Math.min(a2[1], b2[1]) < 10 || Math.max(a2[1], b2[1]) > fit.H - 30) continue;
+          let clear = Infinity;
+          for (const p of markers) clear = Math.min(clear, segDistance(p, a2, b2));
+          if (clear < 15) continue;
+          if (placed.some((q) => Math.min(segDistance(q.a, a2, b2), segDistance(q.b, a2, b2), segDistance(q.mid, a2, b2),
+            segDistance(mid, q.a, q.b)) < 14)) continue;
+          const score = Math.min(clear, 40) - 0.02 * Math.hypot(mid[0] - centre[0], mid[1] - centre[1]) - (off ? 6 : 0);
+          if (!best || score > best.score) best = { a: a2, b: b2, mid, score };
+        }
+      }
+    }
+    if (!best) continue;
+    let angle = Math.atan2(best.b[1] - best.a[1], best.b[0] - best.a[0]) * 180 / Math.PI;
+    if (angle > 90) angle -= 180;
+    if (angle < -90) angle += 180;
+    svText(g, 0, 0, label.name, { class: "street-label", "text-anchor": "middle", "dominant-baseline": "central",
+      transform: `translate(${best.mid[0].toFixed(1)} ${best.mid[1].toFixed(1)}) rotate(${angle.toFixed(1)})` });
+    placed.push(best);
+  }
+}
+
+/** Scale bar (bottom left) and north arrow (top left), in screen pixels. */
+function drawOverlay(fit, pxPerMetre) {
+  const g = byId("map-overlay");
+  g.replaceChildren();
+  const choices = [25, 50, 100, 200, 250, 500, 1000, 2000];
+  const metres = choices.filter((c) => c * pxPerMetre <= 130).pop() || choices[0];
+  const len = metres * pxPerMetre, x = 14, y = fit.H - 16;
+  sv("rect", { class: "map-plate", x: x - 6, y: y - 22, width: len + 12, height: 30, rx: 6 }, g);
+  sv("path", { class: "map-ink-line", d: `M${x} ${y - 5}V${y}H${x + len}V${y - 5}` }, g);
+  svText(g, x + len / 2, y - 9, metres >= 1000 ? `${metres / 1000} km` : `${metres} m`, { class: "map-ink", "text-anchor": "middle" });
+  sv("rect", { class: "map-plate", x: 8, y: 8, width: 26, height: 40, rx: 6 }, g);
+  sv("path", { d: "M21 14 26 27 21 24 16 27Z", fill: "var(--ink-2)" }, g);
+  svText(g, 21, 41, "N", { class: "map-ink", "text-anchor": "middle", "font-weight": "700" });
+}
+
+let mapFrame = 0;
+function scheduleMapUpdate() {
+  if (mapFrame) return;
+  mapFrame = requestAnimationFrame(() => { mapFrame = 0; updateMapView(); });
+}
+
+function zoomAt(factor, cx, cy) {
+  const v = state.view;
+  const z = Math.max(0.7, Math.min(14, v.z * factor));
+  const f = z / v.z;
+  v.tx = cx - (cx - v.tx) * f;
+  v.ty = cy - (cy - v.ty) * f;
+  v.z = z;
+  scheduleMapUpdate();
+}
+
+function zoomCentre(factor) {
+  const r = byId("map").getBoundingClientRect();
+  zoomAt(factor, r.width / 2, r.height / 2);
+}
+
+let mapEventsBound = false;
+function bindMapEvents() {
+  if (mapEventsBound) return;
+  mapEventsBound = true;
+  const svg = byId("map"), wrap = byId("map-wrap");
+  let drag = null;
+  svg.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest(".signal")) return;
+    drag = { x: e.clientX, y: e.clientY, tx: state.view.tx, ty: state.view.ty };
+    svg.setPointerCapture(e.pointerId);
+    wrap.classList.add("dragging");
+  });
+  svg.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    state.view.tx = drag.tx + e.clientX - drag.x;
+    state.view.ty = drag.ty + e.clientY - drag.y;
+    scheduleMapUpdate();
+  });
+  const end = () => { drag = null; wrap.classList.remove("dragging"); };
+  svg.addEventListener("pointerup", end);
+  svg.addEventListener("pointercancel", end);
+  svg.addEventListener("dblclick", (e) => {
+    const r = svg.getBoundingClientRect();
+    zoomAt(e.shiftKey ? 1 / 1.6 : 1.6, e.clientX - r.left, e.clientY - r.top);
+  });
+  // Ctrl + scroll (or a trackpad pinch) zooms; plain scrolling still scrolls the page.
+  svg.addEventListener("wheel", (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    const r = svg.getBoundingClientRect();
+    zoomAt(Math.exp(-e.deltaY * 0.0025), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  wrap.addEventListener("keydown", (e) => {
+    if (e.target !== wrap) return;
+    const step = 40, v = state.view;
+    const actions = { ArrowLeft: () => { v.tx += step; }, ArrowRight: () => { v.tx -= step; }, ArrowUp: () => { v.ty += step; },
+      ArrowDown: () => { v.ty -= step; }, "+": () => zoomCentre(1.4), "=": () => zoomCentre(1.4), "-": () => zoomCentre(1 / 1.4),
+      0: () => { state.view = { z: 1, tx: 0, ty: 0 }; } };
+    if (!(e.key in actions)) return;
+    e.preventDefault();
+    actions[e.key]();
+    scheduleMapUpdate();
+  });
+  byId("zoom-in").addEventListener("click", () => zoomCentre(1.5));
+  byId("zoom-out").addEventListener("click", () => zoomCentre(1 / 1.5));
+  byId("zoom-reset").addEventListener("click", () => { state.view = { z: 1, tx: 0, ty: 0 }; scheduleMapUpdate(); });
+}
+
+function renderSignalList() {
+  const list = byId("signal-list");
+  const rows = [...state.data.intersections].sort((a, b) => a.signal_no - b.signal_no).map((i) => {
+    const tr = el("tr", { "data-signal": i.signal_no },
+      el("td", { text: String(i.signal_no) }),
+      el("td", { class: "left wrapcell" }, el("button", { class: "linklike", type: "button", text: i.name, onclick: () => selectSignal(i.signal_no) })),
+      el("td", { text: String(i.approaches) }),
+      el("td", { text: String(i.phases) }));
+    const marker = () => state.map?.signals.find((m) => m.i.signal_no === i.signal_no);
+    tr.addEventListener("pointerenter", () => marker()?.g.classList.add("hot"));
+    tr.addEventListener("pointerleave", () => marker()?.g.classList.remove("hot"));
+    return tr;
+  });
+  list.replaceChildren(
+    el("caption", { class: "left note", text: "Numbers as in results/m1_network/signals.csv. Select one to see its details." }),
+    el("thead", {}, el("tr", {}, ["No.", "Intersection", "Approaches", "Phases"].map((h, k) => el("th", { scope: "col", class: k === 1 ? "left" : null, text: h })))),
+    el("tbody", {}, rows));
+  list.querySelector("caption").style.captionSide = "top";
+}
+
+function selectSignal(no) {
+  state.signal = state.signal === no ? null : no;
+  renderSignalSelection();
+  writeHash();
+}
+
+function renderSignalSelection() {
+  for (const m of state.map?.signals || []) m.g.classList.toggle("selected", m.i.signal_no === state.signal);
+  for (const tr of byId("signal-list").querySelectorAll("tr[data-signal]")) tr.classList.toggle("selected", Number(tr.dataset.signal) === state.signal);
+  const box = byId("signal-detail");
+  const i = state.data.intersections.find((x) => x.signal_no === state.signal);
+  if (!i) {
+    box.replaceChildren(el("p", { class: "eyebrow", text: "No signal selected" }),
+      el("p", { class: "note", text: "Select a numbered signal on the map or a name in the list." }));
+    return;
+  }
+  const osm = /^\d+$/.test(i.sumo_tls_id) ? el("a", { href: `https://www.openstreetmap.org/node/${i.sumo_tls_id}`, target: "_blank", rel: "noopener noreferrer", text: `OSM node ${i.sumo_tls_id}` }) : i.sumo_tls_id;
+  box.replaceChildren(
+    el("p", { class: "eyebrow", text: `Signal ${i.signal_no}` }),
+    el("h3", { text: i.name }),
+    el("dl", {},
+      el("dt", { text: "Approaches" }), el("dd", { text: String(i.approaches) }),
+      el("dt", { text: "Signal phases" }), el("dd", { text: String(i.phases) }),
+      el("dt", { text: "SUMO traffic light" }), el("dd", {}, osm),
+      el("dt", { text: "Location" }), el("dd", { text: `${i.lat.toFixed(6)}, ${i.lon.toFixed(6)}` })),
+  );
+}
+
+/* ------------------------------------------------------------------ about */
+
+function renderAbout(check) {
+  const d = state.data;
+  const exp = d.experiment || {};
+  const humanise = (k) => k.replace(/_/g, " ");
+  const show = (v) => (typeof v === "boolean" ? (v ? "yes" : "no") : String(v));
+  const checkText = check.checked
+    ? (check.failures.length
+      ? `This page DISAGREES with the export on ${check.failures.length} of ${check.checked} comparisons: ${check.failures.join("; ")}.`
+      : `This page recomputed all ${check.checked} paired comparisons that the export holds and agrees with every one (largest gap ${check.largest.toPrecision(2)}, within the export's rounding; same verdicts).`)
+    : "The export holds no paired comparisons to check this page against.";
+  const roadsSource = state.roads?.source ? `${state.roads.source.file} (SHA-256 ${state.roads.source.sha256_16})` : "not loaded";
+  byId("about").replaceChildren(
+    el("h3", { text: "Measures" }),
+    el("dl", {}, d.metrics.flatMap((m) => [el("dt", { text: `${m.label} (${unitText(m)})` }),
+      el("dd", { text: `${m.lower_is_better ? "Lower" : "Higher"} is better. ${m.definition}` })])),
+    el("h3", { text: "Experiment" }),
+    el("dl", {},
+      el("dt", { text: "Modelled hour" }), el("dd", { text: exp.modelled_hour || "" }),
+      el("dt", { text: "Analysis window" }), el("dd", { text: exp.analysis_window_s ? `${exp.analysis_window_s[0]} to ${exp.analysis_window_s[1]} s of a ${exp.simulation_end_s} s run` : "" }),
+      el("dt", { text: "Test seeds" }), el("dd", { text: (exp.test_seeds || []).join(", ") }),
+      el("dt", { text: "Intervals" }), el("dd", { text: exp.confidence_intervals || "" })),
+    el("h3", { text: "State of the input data" }),
+    el("dl", {}, Object.entries(d.data_status || {}).flatMap(([k, v]) => [el("dt", { text: humanise(k) }), el("dd", { text: show(v) })])),
+    el("h3", { text: "Self-check of this page" }),
+    el("p", { class: check.failures.length ? "error" : "check-ok", text: checkText }),
+    el("h3", { text: "Where the numbers come from" }),
+    el("dl", {},
+      el("dt", { text: "Export" }), el("dd", { text: `${d.provenance?.generated_by || ""}, format ${d.schema_version}. ${d.format_status || ""}` }),
+      el("dt", { text: "Simulator" }), el("dd", { text: d.provenance?.simulator || "" }),
+      el("dt", { text: "Street map" }), el("dd", { text: roadsSource }),
+      el("dt", { text: "Repository" }), el("dd", {}, d.project?.repository ? el("a", { href: d.project.repository, target: "_blank", rel: "noopener noreferrer", text: d.project.repository }) : "")),
+    el("div", { class: "table-scroll" }, table(["Input file", "SHA-256 (first 16)"], (d.provenance?.inputs || []).map((x) => [x.file, x.sha256_16]))),
+  );
+}
+
+/* ------------------------------------------------------------------ state, URL, start-up */
+
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  return { scenario: p.get("scenario"), metric: p.get("metric"), reference: p.get("ref"), signal: p.get("signal") };
+}
+
+function writeHash() {
+  const p = new URLSearchParams({ scenario: state.scenario, metric: state.metric });
+  if (state.reference) p.set("ref", state.reference);
+  if (state.signal != null) p.set("signal", String(state.signal));
+  try { history.replaceState(null, "", `#${p}`); } catch { /* some file:// pages refuse; nothing is lost */ }
+}
+
+function renderCharts() {
+  renderFilters();
+  renderContext();
+  renderMain();
+  renderDiff();
+  renderMultiples();
+  renderEmergency();
+  writeHash();
+}
+
+function setScenario(id) { state.scenario = id; renderCharts(); }
+
+function checkExport(d) {
+  const missing = ["schema_version", "metrics", "intersections", "scenarios", "controllers", "results"].filter((k) => !(d && k in d));
+  if (missing.length) throw new Error(`This file is not an OmniFlow dashboard export (missing: ${missing.join(", ")}).`);
+  const version = String(d.schema_version).split(".").slice(0, 2).join(".");
+  return version === SUPPORTED_SCHEMA ? null
+    : `This page was written for export format ${SUPPORTED_SCHEMA}.x, but the file says ${d.schema_version}: parts of the page may be wrong or missing.`;
+}
+
+function init(data, roads, roadsProblem) {
+  const versionNote = checkExport(data);
+  state.data = data;
+  state.roads = roads;
+  state.idx = buildIndex(data);
+  state.notes = [];
+  if (versionNote) state.notes.push(versionNote);
+  const check = selfCheck();
+  if (check.failures.length) state.notes.push(`Self-check failed: this page's paired differences disagree with the export (${check.failures.length} of ${check.checked}). See "About these numbers".`);
+
+  const wanted = readHash();
+  state.scenario = state.idx.scenarios.has(wanted.scenario) ? wanted.scenario : data.scenarios[0].id;
+  state.metric = state.idx.metrics.has(wanted.metric) ? wanted.metric : data.metrics[0].id;
+  state.reference = wanted.reference;
+  const signal = Number(wanted.signal);
+  state.signal = data.intersections.some((i) => i.signal_no === signal) ? signal : null;
+
+  byId("loader").hidden = true;
+  byId("app").hidden = false;
+  renderHeader();
+  renderStatus();
+  byId("map-note").textContent = `${data.intersections.length} signals of the simulated network. The results below are for the whole network (all signals together): the export has no results per intersection.`;
+  byId("map-caption").textContent = (roads ? "Streets: the SUMO network the simulations use, built from OpenStreetMap. " : `${roadsProblem || "Street layer not loaded"}: the map shows the signals only. `)
+    + "Drag to move; + and \u2212 (or Ctrl + scroll, or double-click) to zoom.";
+  setupMap();
+  bindMapEvents();
+  renderSignalList();
+  buildMap();
+  renderCharts();
+  renderAbout(check);
+}
+
+/* Theme: Auto follows the operating system; Light and Dark override it. */
+function applyTheme(choice) {
+  if (choice === "light" || choice === "dark") document.documentElement.dataset.theme = choice;
+  else delete document.documentElement.dataset.theme;
+  for (const b of document.querySelectorAll("[data-theme-choice]")) b.setAttribute("aria-pressed", String(b.dataset.themeChoice === (choice || "auto")));
+  try { localStorage.setItem("omniflow-theme", choice || "auto"); } catch { /* storage may be off */ }
+}
+
+function showLoader(reason) {
+  byId("app").hidden = true;
+  byId("loader").hidden = false;
+  byId("loader-reason").textContent = reason;
+}
+
+async function readChosenFiles(files) {
+  let data = null, roads = null;
+  const problems = [];
+  for (const file of files) {
+    try {
+      const json = JSON.parse(await file.text());
+      if (json && "schema_version" in json) data = json;
+      else if (json && json.type === "FeatureCollection") roads = json;
+      else problems.push(`${file.name}: not an export or a street layer`);
+    } catch (e) { problems.push(`${file.name}: ${e.message}`); }
+  }
+  if (!data) { byId("loader-error").textContent = ["Choose omniflow_dashboard.json (and, for the map, deland_roads.geojson).", ...problems].join(" "); return; }
+  try { init(data, roads, roads ? "" : "Street layer not chosen"); } catch (e) { byId("loader-error").textContent = e.message; }
+}
+
+async function fetchJson(url) {
+  const response = await fetch(url, { cache: "no-cache" });
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return response.json();
+}
+
+async function start() {
+  applyTheme((() => { try { return localStorage.getItem("omniflow-theme"); } catch { return null; } })());
+  for (const b of document.querySelectorAll("[data-theme-choice]")) b.addEventListener("click", () => applyTheme(b.dataset.themeChoice));
+  byId("file-input").addEventListener("change", (e) => readChosenFiles(e.target.files));
+  const drop = byId("drop");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); readChosenFiles(e.dataTransfer.files); });
+  byId("f-scenario").addEventListener("change", (e) => setScenario(e.target.value));
+  byId("f-metric").addEventListener("change", (e) => { state.metric = e.target.value; renderCharts(); });
+  byId("f-reference").addEventListener("change", (e) => { state.reference = e.target.value; renderCharts(); });
+
+  // Redraw the charts when the page width changes, and the map when its box changes.
+  let lastWidth = document.body.clientWidth, frame = 0;
+  new ResizeObserver(() => {
+    if (document.body.clientWidth === lastWidth || frame) return;
+    frame = requestAnimationFrame(() => { frame = 0; lastWidth = document.body.clientWidth; if (state.data) renderCharts(); });
+  }).observe(document.body);
+  new ResizeObserver(() => scheduleMapUpdate()).observe(byId("map-wrap"));
+
+  const params = new URLSearchParams(location.search);
+  const dataUrl = params.get("data") || DEFAULT_DATA_URL, roadsUrl = params.get("roads") || DEFAULT_ROADS_URL;
+  if (location.protocol === "file:") {
+    showLoader("This page was opened from disk, so it cannot read the results by itself.");
+    return;
+  }
+  let data;
+  try {
+    data = await fetchJson(dataUrl);
+  } catch (e) {
+    showLoader(`Could not read ${dataUrl} (${e.message}).`);
+    return;
+  }
+  let roads = null, roadsProblem = "";
+  try { roads = await fetchJson(roadsUrl); } catch (e) { roadsProblem = `Street layer not loaded (${e.message})`; }
+  try { init(data, roads, roadsProblem); } catch (e) { showLoader(e.message); }
+}
+
+start();
+</script>
+</body>
+</html>
