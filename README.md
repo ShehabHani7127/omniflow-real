@@ -217,12 +217,39 @@ Until then, two labelled checks show what works:
   documented by [`src/omniflow/export/dashboard.schema.json`](src/omniflow/export/dashboard.schema.json))
   until a sample of the JSON the dashboard loads today is available.
 
+* [`dashboard/index.html`](dashboard/index.html): an interactive web
+  dashboard that reads that export. A street map of the 19 signals (click one
+  for its details), every controller's mean, 95% interval and seeds for any
+  scenario and measure, paired differences against any controller, all six
+  scenarios side by side, and emergency-vehicle delay with and without
+  priority. Light and dark themes, a table view under every chart. One file:
+  no libraries, no build step, no map service, and it contacts no server
+  except the one you start below.
+
 ```bash
 uv run python scripts/m7_export_dashboard.py
+uv run python scripts/m7_export_roads.py
 uv run python scripts/m7_build_report.py
 ```
 
-Both take seconds and run in CI, which fails if either file would change.
+All three take seconds and run in CI, which fails if a file would change
+(`m7_export_roads.py` writes the street lines the dashboard's map draws,
+`results/m7_export/deland_roads.geojson`, from the SUMO network).
+
+To open the dashboard, start a small web server in the repository folder
+(works in Windows PowerShell too):
+
+```bash
+uv run python -m http.server 8000 --bind 127.0.0.1
+```
+
+then open <http://127.0.0.1:8000/dashboard/> in a browser, and press Ctrl+C
+in the terminal when you are done. (Opened straight from disk, the page cannot
+read other files; it then asks you to choose the two files in
+`results/m7_export/` instead.) The dashboard shows only numbers from the
+export, plus paired differences it computes from the export's per-seed values;
+on every load it checks that calculation against the comparisons the export
+already holds.
 
 ## Quickstart
 
@@ -285,6 +312,7 @@ Silicon (macOS 15 or newer). There is no package for Intel Macs.
 
 ```
 REPORT.md       the research-style report, generated from results/
+dashboard/      index.html: the interactive web dashboard (reads results/m7_export/)
 DESIGN.md       the plan: architecture, metrics, experiment protocol, risks
 LEARNING.md     plain-language notes on what was built and why, per milestone
 CLAUDE.md       project memory for AI-assisted sessions (goal, decisions, status)

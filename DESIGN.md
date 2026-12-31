@@ -926,7 +926,7 @@ for every controller in light traffic, to 40-58 s.
 
 ---
 
-## 10. Vision counting (M6), dashboard export and report (M7) **[built; export format provisional]**
+## 10. Vision counting (M6), dashboard export, report and web dashboard (M7) **[built; export format provisional]**
 
 ### 10.1 Vision
 
@@ -1018,6 +1018,35 @@ peak") is checked against them by `require(...)` in
 `src/omniflow/export/report.py`: if a rerun changes a finding, the build stops
 and names the claim, so the text cannot silently disagree with the data. A
 test fails if the committed `REPORT.md` differs from a fresh build.
+
+### 10.4 The web dashboard **[built in M7]**
+
+`dashboard/index.html` is a standalone page (HTML, CSS and JavaScript in one
+file; no libraries, no build step) that reads the export and
+`results/m7_export/deland_roads.geojson` (street centrelines from the SUMO
+network, written by `scripts/m7_export_roads.py`, so the map needs no tile
+service). It shows: the warnings; a street map of the 19 signals with their
+details; for the chosen scenario and measure, every controller's mean, 95%
+interval and seeds; paired differences against a chosen controller; all
+scenarios side by side; emergency-vehicle delay with and without priority.
+
+- **Numbers:** only from the export. The page computes one thing itself, the
+  paired difference between two controllers over shared seeds (Student t, the
+  method of `omniflow.metrics.stats`), because the export holds comparisons
+  for the peak only. On every load it recomputes the export's 48 comparisons
+  and shows whether it agrees (it does, within their 3-decimal rounding).
+- **No per-intersection results:** the export's metrics are network-wide, so
+  the map shows where the signals are and what they are, not a result for each.
+- **Safety:** a Content-Security-Policy forbids requests to other servers;
+  text from the files is inserted with `textContent`, never as HTML.
+- **Colour:** the chart guide's validated categorical slots 1-4 for the four
+  controller families (validator: no hard failure in light or dark mode; the
+  light-mode contrast warning is answered by labelled rows and table views);
+  hollow dots for emergency priority; streets in gray.
+- **Checked:** in Chromium (desktop, phone width, dark mode, file:// fallback):
+  no console error, no blocked request, no horizontal overflow. Tests in
+  `tests/test_dashboard_page.py` guard the format version, the offline rule,
+  the data paths and the t table.
 
 ---
 

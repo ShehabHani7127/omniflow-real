@@ -49,16 +49,19 @@ jobs:
       - name: Run the tests
         run: uv run pytest
 
-      # M7: both are built only from the committed files (seconds), so they run
-      # before the rebuilds below touch the checkout: on macOS the M1 rebuild
+      # M7: all three are built only from the committed files (seconds), so they
+      # run before the rebuilds below touch the checkout: on macOS the M1 rebuild
       # writes one "-0.00", which changes the network's fingerprint in the
-      # report. Two steps, because PowerShell (Windows) only checks a step's
-      # last command.
+      # report and the street layer. One step each, because PowerShell (Windows)
+      # only checks a step's last command.
       - name: M7 dashboard export
         run: uv run python scripts/m7_export_dashboard.py
 
       - name: M7 research report
         run: uv run python scripts/m7_build_report.py
+
+      - name: M7 street layer for the dashboard map
+        run: uv run python scripts/m7_export_roads.py
 
       - name: Run the M0 smoke test
         run: uv run python scripts/m0_smoke_test.py
@@ -105,6 +108,7 @@ jobs:
           results/m6_vision/synthetic_check.csv
           results/m6_vision/synthetic_check.md
           results/m7_export/omniflow_dashboard.json
+          results/m7_export/deland_roads.geojson
           REPORT.md
 
   # The RL and vision extras pull in PyTorch (several GB on Linux), so they get
