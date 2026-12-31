@@ -1019,9 +1019,10 @@ peak") is checked against them by `require(...)` in
 and names the claim, so the text cannot silently disagree with the data. A
 test fails if the committed `REPORT.md` differs from a fresh build.
 
-### 10.4 The web dashboard **[built in M7]**
+### 10.4 The scientific dashboard **[built in M7]**
 
-`dashboard/index.html` is a standalone page (HTML, CSS and JavaScript in one
+`dashboard/report.html` (it was `index.html` until the control center of 10.5
+took that name) is a standalone page (HTML, CSS and JavaScript in one
 file; no libraries, no build step) that reads the export and
 `results/m7_export/deland_roads.geojson` (street centrelines from the SUMO
 network, written by `scripts/m7_export_roads.py`, so the map needs no tile
@@ -1047,6 +1048,66 @@ scenarios side by side; emergency-vehicle delay with and without priority.
   no console error, no blocked request, no horizontal overflow. Tests in
   `tests/test_dashboard_page.py` guard the format version, the offline rule,
   the data paths and the t table.
+
+### 10.5 The traffic control center **[built in M7]**
+
+`dashboard/index.html` is the front page: a full-screen dark map of the study
+network with animated vehicles and signals, built on the same rules as 10.4
+(one file, no libraries, the same Content-Security-Policy, `textContent` only,
+the same self-check of the 48 comparisons). It reads the export, the street
+layer and `results/m7_export/deland_scenario_layers.json` (the incident's closed
+edge and window, the event's origin streets and size flag, the emergency
+routes; written by `scripts/m7_export_roads.py` from `network/scenarios/`).
+
+**What is data and what is illustration.** The result cards (delay, queue,
+throughput, CO2, teleports and the share of vehicles that never finished), their
+paired difference against fixed-time, the controller ranking and the
+emergency-vehicle panel are exported SUMO results. SUMO did not record each
+vehicle's path or a queue per intersection, so the moving picture cannot be a
+replay. It is an illustration steered by the network-wide numbers, and the page
+says so in its footer and in its notice:
+
+- **Signals:** two signal groups per junction (main road, cross street), each
+  green followed by 4 s yellow and 2 s all-red. Cycle = green phases x 3600 /
+  `phase_changes_per_hour` (the runner counts one change per yellow, so that
+  ratio is the mean cycle); the Woodland Blvd green is `main_green_share` of
+  the cycle; other signals split evenly. Fixed-time adds its southbound green
+  wave (offsets = travel time at the speed limit along the emergency route);
+  the adaptive controllers vary each green by up to 30% around the mean.
+- **Vehicles:** drive the GeoJSON centrelines (two-way streets in both
+  directions, each lane on its side) at the edge speed limits, with a
+  Krauss-like safe speed and SUMO's default car values (4.5 m, gap 2.5 m,
+  reaction 1 s, acceleration 2.6, deceleration 4.5 m/s2). They stop at red, and
+  at yellow when they can. Turns are random (straight on and main roads
+  preferred); they are not the calibrated routes. A vehicle halted 300 s is
+  removed (SUMO's teleport time).
+- **How many vehicles:** a feedback loop changes the number of animated
+  vehicles until the animation's own mean queue (halted vehicles on the links
+  into signals per lane, smoothed over 45 s) matches the exported
+  `mean_queue_veh` of the chosen scenario and controller. That is the same
+  definition SUMO's number uses. A cap of 3,200 vehicles keeps the frame rate;
+  at the over-capacity peak the loop sits near the cap, and the queue reaches
+  the measured value only after some minutes of animated time.
+- **Scenarios:** incident = the closed edge, only in its window (16:50-17:10);
+  choosing it moves the clock to one minute before. Event = trips start on the
+  campus streets in 16:45-17:15; their share of new trips is event trips per
+  hour / (that + the scenario's measured throughput); the size is a
+  placeholder, as the map label says.
+- **Emergency vehicle:** follows the first southbound (then northbound) route
+  of `emergency.rou.xml`, 1.3 x the speed limit, obeys signals, no one yields
+  (as in SUMO). It waits at a full entry street, and no new trip starts there
+  while it waits (SUMO inserts in order of departure). With priority: a signal
+  within 300 m turns green for it, a running green may be cut, yellow and
+  all-red are never shortened, a green is held up to 120 s (decision 32). The
+  panel beside it shows the SUMO delay with and without priority for the chosen
+  controller (light traffic: the emergency-light scenario; incident and event:
+  the peak, said in the panel).
+
+Tested in Chromium (desktop 1440 x 900 and 1280 x 720, a 390 px phone, a
+device pixel ratio of 2, file://): no console error, no request to another
+server, no horizontal overflow, self-check agreeing, about 50-60 frames per
+second with 3,200 vehicles in headless Chromium's software renderer. Tests in
+`tests/test_dashboard_page.py` guard both pages and both layers.
 
 ---
 

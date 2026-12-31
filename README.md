@@ -217,14 +217,27 @@ Until then, two labelled checks show what works:
   documented by [`src/omniflow/export/dashboard.schema.json`](src/omniflow/export/dashboard.schema.json))
   until a sample of the JSON the dashboard loads today is available.
 
-* [`dashboard/index.html`](dashboard/index.html): an interactive web
-  dashboard that reads that export. A street map of the 19 signals (click one
-  for its details), every controller's mean, 95% interval and seeds for any
-  scenario and measure, paired differences against any controller, all six
-  scenarios side by side, and emergency-vehicle delay with and without
-  priority. Light and dark themes, a table view under every chart. One file:
-  no libraries, no build step, no map service, and it contacts no server
-  except the one you start below.
+* [`dashboard/index.html`](dashboard/index.html): the **traffic control
+  center**, an animated digital twin of downtown DeLand. A dark full-screen map
+  of the real streets with vehicles driving them and the 19 signals changing,
+  a switch for the six controllers and four scenarios (peak, light, incident,
+  Stetson event), result cards with each controller's paired difference
+  against fixed-time, a controller ranking, and a button that sends an
+  emergency vehicle down Woodland Blvd with or without signal priority. **The
+  cards, ranking and emergency panel are SUMO results; the moving picture is an
+  illustration steered by them** (SUMO recorded network-wide results, not each
+  vehicle's path or each signal's queue). The page says so in its footer and
+  explains exactly how the animation is driven in its "Data & calibration
+  notice".
+* [`dashboard/report.html`](dashboard/report.html): the **scientific
+  dashboard**. A street map of the 19 signals (click one for its details), every
+  controller's mean, 95% interval and seeds for any scenario and measure, paired
+  differences against any controller, all six scenarios side by side, and
+  emergency-vehicle delay with and without priority. Light and dark themes, a
+  table view under every chart.
+
+Both pages are one file each: no libraries, no build step, no map service, and
+they contact no server except the one that serves them.
 
 ```bash
 uv run python scripts/m7_export_dashboard.py
@@ -232,24 +245,33 @@ uv run python scripts/m7_export_roads.py
 uv run python scripts/m7_build_report.py
 ```
 
-All three take seconds and run in CI, which fails if a file would change
-(`m7_export_roads.py` writes the street lines the dashboard's map draws,
-`results/m7_export/deland_roads.geojson`, from the SUMO network).
+All three take seconds and run in CI, which fails if a file would change.
+`m7_export_roads.py` writes the two map layers from the committed SUMO files:
+the street lines (`results/m7_export/deland_roads.geojson`) and the scenario
+layers (`results/m7_export/deland_scenario_layers.json`: the incident's closed
+street, the campus streets the event trips start from, the emergency routes).
 
-To open the dashboard, start a small web server in the repository folder
-(works in Windows PowerShell too):
+To open the pages, start a small web server in the repository folder, the one
+that holds both `dashboard` and `results` (works in Windows PowerShell too; a
+server started inside `dashboard`, or an editor preview opened on that folder,
+cannot reach `../results/` and the page reports HTTP 404):
 
 ```bash
 uv run python -m http.server 8000 --bind 127.0.0.1
 ```
 
-then open <http://127.0.0.1:8000/dashboard/> in a browser, and press Ctrl+C
-in the terminal when you are done. (Opened straight from disk, the page cannot
-read other files; it then asks you to choose the two files in
-`results/m7_export/` instead.) The dashboard shows only numbers from the
-export, plus paired differences it computes from the export's per-seed values;
-on every load it checks that calculation against the comparisons the export
-already holds.
+then open <http://127.0.0.1:8000/dashboard/> (control center) or
+<http://127.0.0.1:8000/dashboard/report.html> (scientific dashboard) in a
+browser, and press Ctrl+C in the terminal when you are done. (Opened straight
+from disk, a page cannot read other files; it then asks you to choose the files
+in `results/m7_export/` instead.) Both pages show only numbers from the export,
+plus paired differences they compute from its per-seed values; on every load
+they check that calculation against the 48 comparisons the export holds.
+
+**GitHub Pages:** the pages read `../results/m7_export/`, so publish the whole
+repository (Settings, Pages, "Deploy from a branch", folder `/ (root)`). The
+empty `.nojekyll` file tells GitHub to serve the files as they are. The control
+center is then at `https://<owner>.github.io/omniflow-real/dashboard/`.
 
 ## Quickstart
 
@@ -312,7 +334,7 @@ Silicon (macOS 15 or newer). There is no package for Intel Macs.
 
 ```
 REPORT.md       the research-style report, generated from results/
-dashboard/      index.html: the interactive web dashboard (reads results/m7_export/)
+dashboard/      index.html: traffic control center (animated); report.html: scientific dashboard
 DESIGN.md       the plan: architecture, metrics, experiment protocol, risks
 LEARNING.md     plain-language notes on what was built and why, per milestone
 CLAUDE.md       project memory for AI-assisted sessions (goal, decisions, status)
