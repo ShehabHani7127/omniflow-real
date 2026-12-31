@@ -1,0 +1,143 @@
+# Continuous integration: on every push, a clean machine installs the locked
+# environment and runs the linter, the tests and the M0 smoke test.
+#
+# Three operating systems are tested because SUMO ships a different binary for
+# each one. If it passes here, it should also work on a fresh clone at home.
+name: CI
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}, Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.12" }
+          - { os: windows-latest, python: "3.12" }
+          - { os: macos-latest, python: "3.12" }
+          - { os: ubuntu-latest, python: "3.11" } # oldest supported Python
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install exactly the locked dependencies
+        run: uv sync --locked
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Check formatting
+        run: uv run ruff format --check .
+
+      - name: Run the tests
+        run: uv run pytest
+
+      # M7: both are built only from the committed files (seconds), so they run
+      # before the rebuilds below touch the checkout: on macOS the M1 rebuild
+      # writes one "-0.00", which changes the network's fingerprint in the
+      # report. Two steps, because PowerShell (Windows) only checks a step's
+      # last command.
+      - name: M7 dashboard export
+        run: uv run python scripts/m7_export_dashboard.py
+
+      - name: M7 research report
+        run: uv run python scripts/m7_build_report.py
+
+      - name: Run the M0 smoke test
+        run: uv run python scripts/m0_smoke_test.py
+
+      - name: Rebuild the M1 network from the committed OpenStreetMap snapshot
+        run: uv run python scripts/m1_build_network.py
+
+      - name: Rebuild the M2 demand and rerun the calibration check
+        run: uv run python scripts/m2_build_demand.py
+
+      # M3 quick check: rebuilds the signal programs in network/tls/ and runs
+      # every baseline controller once (one seed). The full experiment (ten
+      # seeds) takes about 25 minutes and is run by hand.
+      - name: M3 baselines, quick check
+        run: uv run python scripts/run_baselines.py --quick
+
+      - name: M5 stress scenarios, quick check (rebuilds the scenario files)
+        run: uv run python scripts/m5_stress_tests.py --quick
+
+      # M6: the video-counting logic, checked against SUMO's own answers
+      # (no video and no vision extra needed; about 15 seconds).
+      - name: M6 synthetic check of the counting logic
+        run: uv run python scripts/m6_synthetic_check.py
+
+      # The rebuilds must reproduce every committed file exactly, on every
+      # operating system. (PNG figures are not compared: fonts differ by OS.)
+      # One exception: macOS's netconvert writes one coordinate on the network's
+      # edge as "-0.00" instead of "0.00". On macOS the network file is therefore
+      # left to the pytest test above, which allows exactly that difference.
+      - name: Check that the rebuilds changed no committed file
+        run: >-
+          git diff --exit-code --
+          network
+          ${{ runner.os == 'macOS' && ':!network/deland.net.xml' || '' }}
+          data/counts
+          data/events
+          results/m1_network/signals.csv
+          results/m1_network/expected_signals.csv
+          results/m1_network/summary.md
+          results/m1_network/field_checklist.md
+          results/m2_demand/count_locations.csv
+          results/m2_demand/calibration.csv
+          results/m2_demand/summary.md
+          results/m6_vision/synthetic_check.csv
+          results/m6_vision/synthetic_check.md
+          results/m7_export/omniflow_dashboard.json
+          REPORT.md
+
+  # The RL and vision extras pull in PyTorch (several GB on Linux), so they get
+  # one job of their own on one operating system instead of slowing down every
+  # job above.
+  rl:
+    name: RL and vision extras, ubuntu-latest, Python 3.12
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+
+      - name: Install the locked dependencies with the RL and vision extras
+        run: uv sync --locked --extra rl --extra vision
+
+      - name: RL and vision tests
+        run: >-
+          uv run --extra rl --extra vision pytest
+          tests/test_rl_core.py tests/test_rl_env.py tests/test_vision.py tests/test_vision_synthetic.py
+
+      - name: M4 quick check (a committed policy on one test seed)
+        if: hashFiles('results/m4_rl/selected_checkpoints.csv') != ''
+        run: uv run --extra rl --extra vision python scripts/m4_evaluate_rl.py --quick
+
+      # Downloads the YOLO11n weights and a public clip, then detects and
+      # tracks vehicles in it. Its report is not compared with the committed
+      # one: detection runs in floating point on whatever CPU the runner has,
+      # and the report includes the processing speed.
+      - name: M6 detection and tracking on the public demo clip
+        run: uv run --extra rl --extra vision python scripts/m6_public_clip_demo.py

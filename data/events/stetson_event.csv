@@ -1,0 +1,2 @@
+name,vehicles,begin,end,is_placeholder,source
+campus_event_departure,400,16:45,17:15,true,"PLACEHOLDER: not from data. Replace with real numbers for a Stetson event (for example commencement): how many cars leave campus, from which parking areas, and when (DESIGN.md 13, item 5)."

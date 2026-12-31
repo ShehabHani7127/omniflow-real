@@ -1,0 +1,20 @@
+location_id,cosite,fdot_segment,matched_street,edges,distance_m,used_station_position,year,aadt,aadt_flag,aadt_flag_meaning,k_pct,d_pct,t_pct,design_hour_veh_h,holdout
+fdot-790066,790066,E PLYMOUTH AVE -> US-92/SR-600,Woodland Blvd,1362143865#0 1362147202#0,0.2,no,2025,20500,C,"TTMS (telemetered count station), final",9.0,57.6,19.1,1845.0,no
+fdot-790080,790080,S AMELIA AVE -> S HILL AVE,New York Ave,-1344944447#1 128829727#7,1.5,no,2025,10800,C,"TTMS (telemetered count station), final",9.0,57.6,10.3,972.0,no
+fdot-795004,795004,N/A -> E WISCONSIN AVE,Woodland Blvd,-766803040 128609943#0,1.3,yes,2025,17400,C,"TTMS (telemetered count station), final",9.0,57.6,24.2,1566.0,no
+fdot-795008,795008,E WISCONSIN AVE -> E PLYMOUTH AVE,Woodland Blvd,-633905072#2 633905072#0,1.3,yes,2025,17900,C,"TTMS (telemetered count station), final",9.0,57.6,18.8,1611.0,no
+fdot-795012,795012,S STONE ST -> CLARA AVE,New York Ave,-128829807#6 128829807#0,1.2,no,2025,11500,F,"last survey and same-year factors, final",9.0,57.6,10.4,1035.0,yes
+fdot-795015,795015,CLARA AVE -> S AMELIA AVE,New York Ave,-1364660849#5 1364660849#0,1.6,yes,2025,8000,C,"TTMS (telemetered count station), final",9.0,57.6,19.3,720.0,no
+fdot-797010,797010,W BERESFORD AVE -> W WISCONSIN AVE,Clara Ave,-1175324088#10 1175324088#4,1.4,no,2025,2300,F,"last survey and same-year factors, final",9.0,57.6,2.0,207.0,no
+fdot-797061,797061,WOODLAND BLVD -> SR-44/NEW YORK AVE,Voorhis Ave,-629158089#18 629158089#14,3.0,no,2025,11500,F,"last survey and same-year factors, final",9.0,57.6,7.8,1035.0,no
+fdot-797063,797063,BERESFORD AVE -> INT'L SPEEDWAY BLVD,Amelia Ave,-757118309#21 757118309#21,0.6,no,2025,8000,S,"last survey and prior-year factors, interim",9.0,57.6,15.2,720.0,no
+fdot-798020,798020,SR-15A/SPRING GDN -> HILL AVE,Plymouth Ave,-1427931053#1 1427931053#0,0.6,yes,2025,6100,T,not defined in the metadata,9.0,57.6,7.9,549.0,yes
+fdot-798021,798021,SR-15A -> N WOODLAND BLVD,Minnesota Ave,-83890062#2 83890062#2,1.4,no,2025,900,F,"last survey and same-year factors, final",9.0,57.6,21.6,81.0,no
+fdot-798022,798022,AMELIA AVE -> N KEPLER RD,Minnesota Ave,-629968084#5 629968084#0,0.7,no,2025,2900,T,not defined in the metadata,9.0,57.6,7.9,261.0,no
+fdot-798023,798023,WOODLAND BLVD -> W PLYMOUTH AVE,Clara Ave,-47800057#4 47800057#4,0.4,yes,2025,1850,T,not defined in the metadata,9.0,57.6,7.9,166.5,no
+fdot-798024,798024,N FLORIDA AVE -> N AMELIA AVE,Church St,-83890059#11 83890059#3,0.9,yes,2025,750,R,not defined in the metadata,9.0,57.6,7.9,67.5,no
+fdot-798025,798025,S STONE ST -> S AMELIA AVE,Howry Ave,-47800059#1 47800059#0,1.6,yes,2025,3000,S,"last survey and prior-year factors, interim",9.0,57.6,4.9,270.0,yes
+fdot-798034,798034,SR-44/NEW YORK AVE -> US-92/SR-600,Garfield Ave,-11360524#16 11360524#14,0.6,yes,2025,3000,T,not defined in the metadata,9.0,57.6,7.9,270.0,no
+fdot-798110,798110,W HOWRY AVE -> W WISCONSIN AVE,Florida Ave,-11363428#6 11363428#4,1.2,yes,2025,4300,T,not defined in the metadata,9.0,57.6,7.9,387.0,no
+fdot-798217,798217,N WOODLAND BLVD -> N AMELIA AVE,Ohio Ave,-47800063#7 47800063#1,0.5,yes,2025,1550,R,not defined in the metadata,9.0,57.6,10.3,139.5,no
+fdot-798218,798218,N WOODLAND BLVD -> N AMELIA AVE,Wisconsin Ave,-1377705919#13 1377705919#8,0.8,yes,2025,1500,R,not defined in the metadata,9.0,57.6,10.3,135.0,no
