@@ -583,7 +583,7 @@ function dotChart(container, opts) {
   const finite = values.filter(Number.isFinite);
   if (!finite.length) { container.append(el("p", { class: "note", text: "No values to show." })); return null; }
   const top = zeroLine ? 20 : 6;
-  const x0 = labelW + 12, x1 = width - valueW - (valueW ? 12 : 8);
+  const x0 = labelW + 12, x1 = width - valueW - (valueW ? 12 : 18);   // room for half of the last tick
   // No more ticks than fit: about one per 60 px of plot, so the numbers never collide.
   const ticks = Math.max(2, Math.min(tickCount, Math.floor((x1 - x0) / 60)));
   const scale = niceScale(Math.min(...finite), Math.max(...finite), ticks, includeZero);
