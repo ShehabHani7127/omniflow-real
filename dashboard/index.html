@@ -2751,8 +2751,23 @@ async function readChosenFiles(files) {
 }
 async function fetchJson(url) {
   const response = await fetch(url, { cache: "no-cache" });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(`HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return response.json();
+}
+/** Say what went wrong in words that say what to do: a 404 usually means the wrong server folder. */
+function fetchProblem(url, error) {
+  const where = new URL(url, location.href).href;
+  if (error && error.status === 404) {
+    return `The page was found, but ${where} was not (HTTP 404). The web server is probably serving `
+      + "only the dashboard folder (started inside dashboard/, or an editor preview such as Live Server "
+      + "opened on that folder), so ../results/ lies outside it. Stop it and start it in the repository "
+      + "folder, the one that holds both dashboard and results.";
+  }
+  return `Could not read ${where} (${error ? error.message : "unknown error"}).`;
 }
 async function start() {
   bindUI();
@@ -2767,8 +2782,8 @@ async function start() {
   const params = new URLSearchParams(location.search);
   const urls = [params.get("data") || DEFAULT_DATA_URL, params.get("roads") || DEFAULT_ROADS_URL, params.get("layers") || DEFAULT_LAYERS_URL];
   const [data, roads, layers] = await Promise.allSettled(urls.map(fetchJson));
-  if (data.status !== "fulfilled") { showLoader(`Could not read ${urls[0]} (${data.reason.message}).`); return; }
-  if (roads.status !== "fulfilled") { showLoader(`Could not read ${urls[1]} (${roads.reason.message}).`); return; }
+  if (data.status !== "fulfilled") { showLoader(fetchProblem(urls[0], data.reason)); return; }
+  if (roads.status !== "fulfilled") { showLoader(fetchProblem(urls[1], roads.reason)); return; }
   try {
     init(data.value, roads.value, layers.status === "fulfilled" ? layers.value : null, layers.status === "fulfilled" ? "" : layers.reason.message);
   } catch (e) { showLoader(e.message); }

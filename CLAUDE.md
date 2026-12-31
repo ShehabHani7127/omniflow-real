@@ -651,3 +651,6 @@ Found by web search on 2026-11-11; the pages could not be opened directly.
   `ResizeObserver` on the panels recomputes the free map area.
 - **Playwright `page.goto` to the same URL with another `#hash` does not
   reload the page**: add a dummy query (`?r=...`) to start fresh.
+- **HTTP 404 for `../results/...`** means the server's root is `dashboard/`
+  (started there, or VS Code Live Server opened on that folder): nothing above
+  the root can be served. Both pages now say so; start the server in the repo.

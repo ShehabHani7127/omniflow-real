@@ -251,8 +251,10 @@ the street lines (`results/m7_export/deland_roads.geojson`) and the scenario
 layers (`results/m7_export/deland_scenario_layers.json`: the incident's closed
 street, the campus streets the event trips start from, the emergency routes).
 
-To open the pages, start a small web server in the repository folder (works
-in Windows PowerShell too):
+To open the pages, start a small web server in the repository folder, the one
+that holds both `dashboard` and `results` (works in Windows PowerShell too; a
+server started inside `dashboard`, or an editor preview opened on that folder,
+cannot reach `../results/` and the page reports HTTP 404):
 
 ```bash
 uv run python -m http.server 8000 --bind 127.0.0.1

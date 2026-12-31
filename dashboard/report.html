@@ -1371,8 +1371,23 @@ async function readChosenFiles(files) {
 
 async function fetchJson(url) {
   const response = await fetch(url, { cache: "no-cache" });
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(`HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return response.json();
+}
+/** Say what went wrong in words that say what to do: a 404 usually means the wrong server folder. */
+function fetchProblem(url, error) {
+  const where = new URL(url, location.href).href;
+  if (error && error.status === 404) {
+    return `The page was found, but ${where} was not (HTTP 404). The web server is probably serving `
+      + "only the dashboard folder (started inside dashboard/, or an editor preview such as Live Server "
+      + "opened on that folder), so ../results/ lies outside it. Stop it and start it in the repository "
+      + "folder, the one that holds both dashboard and results.";
+  }
+  return `Could not read ${where} (${error ? error.message : "unknown error"}).`;
 }
 
 async function start() {
@@ -1405,7 +1420,7 @@ async function start() {
   try {
     data = await fetchJson(dataUrl);
   } catch (e) {
-    showLoader(`Could not read ${dataUrl} (${e.message}).`);
+    showLoader(fetchProblem(dataUrl, e));
     return;
   }
   let roads = null, roadsProblem = "";
